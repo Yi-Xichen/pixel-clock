@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Run with Bash on the VM. No flashing, pushing, hard resets or git clean.
+set -euo pipefail
+fail() { printf 'pixelbuild: %s\n' "$*" >&2; exit 1; }
+
+install_alias() {
+    local cmd line
+    printf -v cmd 'bash %q' "$root/tools/pixelbuild"
+    printf -v line 'alias pixelbuild=%q' "$cmd"
+    if ! grep -Fxq -- "$line" "$HOME/.bashrc" 2>/dev/null; then
+        if grep -Eq '^[[:space:]]*alias[[:space:]]+pixelbuild=' "$HOME/.bashrc" 2>/dev/null; then
+            fail '已有其他 pixelbuild 别名，请检查 ~/.bashrc。'
+        fi
+        printf '\n%s\n' "$line" >> "$HOME/.bashrc"
+    fi
+    printf '已设置 Bash 别名，重新登录后可直接运行 pixelbuild。\n'
+}
+
+build_firmware() {
+    local app=software/pixel_clock sdk=software/bk_avdk_smp
+    local bin="$root/$app/build/bk7258/pixel_clock/package/all-app.bin"
+    local pin
+    pin=$(git rev-parse "HEAD:$sdk")
+    if [[ ! -e "$sdk/.git" ]]; then
+        git submodule update --init -- "$sdk"
+    fi
+    [[ -e "$sdk/.git" && "$(git -C "$sdk" rev-parse HEAD)" == "$pin" ]] ||
+        fail 'SDK 版本不匹配。请先检查 git submodule status 和 SDK 内的改动。'
+    [[ -f "$sdk/tools/build_tools/build_files/project_main.mk" ]] ||
+        fail '本地 SDK 不完整，未找到 project_main.mk。'
+    printf '工程 %s，SDK %.8s\n' "$(git rev-parse --short HEAD)" "$pin"
+    if ! make -C "$app" bk7258 SDK_DIR="$root/$sdk" 2>&1 | tee "$app/build.log"; then
+        fail "编译失败，请查看 $root/$app/build.log，勿烧录上一次的固件。"
+    fi
+    [[ -s "$bin" ]] || fail "未找到完整固件，请检查 $root/$app/build.log。"
+    printf '\n编译完成，固件路径如下\n%s\n' "$bin"
+}
+
+main() {
+    local root branch changes
+    root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
+    cd "$root"
+    [[ $# -le 1 ]] || fail '用法：pixelbuild [--local | --install]'
+    case "${1:-}" in
+        --local) build_firmware; return ;;
+        --install|'') ;;
+        *) fail '用法：pixelbuild [--local | --install]' ;;
+    esac
+    branch=$(git branch --show-current)
+    [[ "$branch" == dev ]] || fail '请先在仓库根目录执行 git switch dev。'
+    changes=$(git status --porcelain --untracked-files=no --ignore-submodules=untracked)
+    [[ -z "$changes" ]] || fail '有未提交的已跟踪文件改动。请先 git status 检查，或用 pixelbuild --local 只编译本地代码。'
+    if [[ ${1:-} == --install ]]; then install_alias; fi
+    git fetch --no-recurse-submodules origin refs/heads/dev:refs/remotes/origin/dev
+    git merge-base --is-ancestor HEAD refs/remotes/origin/dev ||
+        fail '本地有未推送提交或分支已分叉，请先检查 git status。'
+    git -c submodule.recurse=false merge --ff-only --no-overwrite-ignore refs/remotes/origin/dev
+    # Load the build logic from the synchronized version.
+    exec bash "$root/tools/pixelbuild" --local
+}
+main "$@"
