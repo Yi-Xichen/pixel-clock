@@ -28,7 +28,29 @@ bash tools/pixelbuild --install
 不会清理 SDK 的未跟踪文件，不会自动推送或烧录。日志位于本目录下的 build.log。
 仅在编译成功后使用 `build/bk7258/pixel_clock/package/all-app.bin` 烧录。
 
-## 串口验收
+## P25 静态电平测试
+
+先断电拔下灯板。已安装别名的虚拟机在 Bash 里执行一次以下命令。变量只对这次编译生效。
+
+```bash
+P25_STATIC=1 pixelbuild
+```
+
+工具在独立的临时工程中使用 `ap/p25_static.c`，复用原有配置、CP 和分区。日志在 `p25_static.log`。
+请等到终端显示“P25 静态测试编译完成”，只烧录最后打印的 `build/p25_static/all-app.bin`。SDK 中途打印的临时工程路径会在编译结束后清理。
+
+测试期间保持灯板断开。串口 115200 8N1 显示 `P25 STATIC START`，随后循环输出 `LOW 5s` 和 `HIGH 5s`，直到断电、烧录其他程序或出错。复位会重新开始。串口检查的是输出寄存器，实际电压用万用表直流电压档测量，黑表笔接主板 GND。可分几个周期测量以下位置。
+
+| 测点 | LOW 期间 | HIGH 期间 |
+|---|---|---|
+| U18 第 9 脚 GPIO25 或 U22 第 2 脚 A | 约 0 V | 约 3.3 V |
+| U22 第 4 脚 Y 或 U21 第 3、4 脚 DIN_5V | 约 0 V | 约 5 V |
+
+若 U22 输入正常而输出异常，检查 U22 第 1 脚 OE# 是否约 0 V、第 5 脚 VCC 是否约 5 V。参见 [74AHCT1G125 数据手册](https://assets.nexperia.com/documents/data-sheet/74AHC_AHCT1G125.pdf)。
+
+恢复首灯测试时，直接执行 `pixelbuild`，烧录常规路径下的 `build/bk7258/pixel_clock/package/all-app.bin`，然后断电接回灯板。
+
+## 首灯串口验收
 
 以 115200 8N1 观察串口，确认出现 `WS25V2.3 START`。首灯应依次显示低亮度红、绿、蓝和熄灭，每个状态约 1.5 秒，共三轮。
 `1/3 RED` 表示已发出第一帧，`DONE` 表示发送流程完成。请观察实物确认灯珠是否响应。复位可重复测试。

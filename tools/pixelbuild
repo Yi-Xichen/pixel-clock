@@ -16,6 +16,27 @@ install_alias() {
     printf '已设置 Bash 别名，重新登录后可直接运行 pixelbuild。\n'
 }
 
+# Use a fresh project so the SDK never reuses the first-pixel build cache.
+build_static() (
+    local app=$1 sdk=$2 stage project bin
+    local dest="$app/build/p25_static" log="$app/p25_static.log"
+    printf 'P25 静态测试，请先断电并拔下灯板。每 5 秒切换一次电平。\n'
+    stage=$(mktemp -d "$root/software/p25tmpXXXXXXXX")
+    trap 'rm -rf -- "$stage"' EXIT
+    project="$stage/p25_static"
+    mkdir -p "$project/ap" "$dest"
+    cp -R "$app"/{Makefile,CMakeLists.txt,pj_config.mk,cp,partitions} "$project/"
+    cp -R "$app"/ap/{config,CMakeLists.txt} "$project/ap/"
+    cp "$app/ap/p25_static.c" "$project/ap/ap_main.c"
+    if ! make -C "$project" bk7258 SDK_DIR="$root/$sdk" 2>&1 | tee "$log"; then
+        fail "静态测试编译失败，请检查 $root/$log。不要烧录旧文件。"
+    fi
+    bin="$project/build/bk7258/p25_static/package/all-app.bin"
+    [[ -s "$bin" ]] || fail "缺少静态测试固件，请检查 $root/$log。"
+    mv -f -- "$bin" "$dest/all-app.bin"
+    printf '\nP25 静态测试编译完成，烧录以下文件，测试期间保持灯板断开\n%s\n' "$root/$dest/all-app.bin"
+)
+
 build_firmware() {
     local app=software/pixel_clock sdk=software/bk_avdk_smp
     local bin="$root/$app/build/bk7258/pixel_clock/package/all-app.bin"
@@ -29,6 +50,11 @@ build_firmware() {
     [[ -f "$sdk/tools/build_tools/build_files/project_main.mk" ]] ||
         fail '本地 SDK 不完整，未找到 project_main.mk。'
     printf '工程 %s，SDK %.8s\n' "$(git rev-parse --short HEAD)" "$pin"
+    case "${P25_STATIC:-0}" in
+        1) build_static "$app" "$sdk"; return ;;
+        0) ;;
+        *) fail 'P25_STATIC 只支持 0 或 1。' ;;
+    esac
     if ! make -C "$app" bk7258 SDK_DIR="$root/$sdk" 2>&1 | tee "$app/build.log"; then
         fail "编译失败，请查看 $root/$app/build.log，勿烧录上一次的固件。"
     fi
