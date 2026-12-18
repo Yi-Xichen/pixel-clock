@@ -1,0 +1,454 @@
+:link_to_translation:`zh_CN:[中文]`
+
+.. _overview-section:
+
+Overview
+================================================
+
+Factory mode is designed for production-line batch programming, with multi-channel parallel programming, unified configuration management, and real-time monitoring.
+
+When to Use
+------------------------
+
+- Production-line batch programming
+- Multi-device parallel programming
+- Fixed configuration that needs to be reused
+- Need to track success/failure counts and success rate
+
+Main Capabilities
+------------------------
+
+- **Multi-channel parallel programming**: Configurable channel count; each channel runs independently
+- **Real-time monitoring**: Status and elapsed time per channel
+- **Statistics**: Total, success, failure counts and success rate
+
+.. _guide-section:
+
+Features Guide
+================================================
+
+Factory mode is designed for production-line batch programming, supporting multi-channel parallel programming and configuration management. The following describes its features and configuration.
+
+Multi-channel Parallel Programming
+================================================
+
+Factory mode supports parallel programming of the same firmware to multiple serial port devices, with each channel executing independently without interference.
+
+- **Default Channel Count**: 8 channels
+- **Configurable Channel Count**: Set device count in configuration as needed
+- **Port Configuration**: Configure a serial port for each channel (e.g., COM1, COM2, etc.)
+- **Independent Execution**: Each channel runs in its own thread without affecting others
+- **Real-time Status**: Programming status per channel (standby, running, success, failure)
+
+Configuration Management
+================================================
+
+Factory mode configuration is divided into the following sections:
+
+Basic Configuration
+-------------------------------
+
+- **Chip Model**: Select target chip model; auto-detection is supported
+- **Download Baudrate**: Communication baudrate during programming (default 2000000)
+- **APP Reset Baudrate**: Baudrate when APP is running (default 115200)
+- **RTS Reset**: Whether to use RTS signal for reset
+- **Restart After Flash**: Whether to automatically restart device after programming
+- **Erase Option**:
+  - Full Erase: Erase entire flash before programming
+  - Erase Based on Bin File Size: Only erase areas to be programmed
+  - No Erase: Do not erase flash before programming
+- **Device Count**: Number of devices to program (default 8)
+- **Port Configuration**: Configure serial port for each channel
+- **Flash Limit**: Programming count limit
+
+Download Content Configuration
+------------------------------------------
+
+- **Bin File**: Add bin file to be programmed
+- **Extended Data**: Add extended data (e.g., MAC address, device name)
+  - Supports rolling code; value increments per channel
+- **OTP/eFuse**: Add OTP or eFuse configuration file
+
+Real-time Monitoring
+================================================
+
+Factory mode provides real-time monitoring per channel:
+
+- **Channel Status**: Standby, running, success, failure
+- **Programming Phase**: Current phase (e.g., connecting device, erasing flash, programming bin)
+- **Port Information**: Serial port name for the channel
+- **Elapsed Time**: Programming elapsed time for the channel
+
+Statistics
+================================================
+
+Factory mode automatically counts programming results:
+
+- **Total Count**: Total number of programmed devices
+- **Success Count**: Number of successful programming
+- **Failure Count**: Number of failed programming
+- **Success Rate**: Percentage of successful programming
+
+Password Protection
+================================================
+
+Access to the factory mode configuration page requires password verification to prevent accidental changes:
+
+- **Password Setup**: Set factory mode password on first use
+- **Password Verification**: Enter password when opening the configuration page
+
+Notes
+================================================
+
+- Factory mode configuration requires password verification; keep the password secure
+- Port configuration must match actual hardware connections
+- For multi-channel parallel programming, ensure serial connections are correct for each channel
+- Verify configuration in a test environment before using in production
+
+.. _quick-start-section:
+
+Quick Start
+================================================
+
+This document helps you quickly understand factory mode and complete your first configuration and programming.
+
+Switching to Factory Mode
+================================================
+
+1. Open the BKFIL application
+2. Find the mode selection (e.g., at startup) or mode switch in the upper right
+3. Switch to "Factory Mode"
+
+.. figure:: ../../../_static/bk_flash/factory_mode_select.png
+      :width: 60%
+      :align: center
+
+      Mode selection / Switch to Factory Mode
+
+.. note::
+    When switching to factory mode for the first time, you will be prompted to set a factory mode password. Keep the password secure; the configuration page requires password verification.
+
+Basic Configuration Steps
+================================================
+
+First-time use of factory mode requires basic configuration:
+
+1. **Enter Configuration Page**
+   - After switching to factory mode, click the "Config" tab
+   - Enter the factory mode password (set the password first if this is your first use)
+
+.. figure:: ../../../_static/bk_flash/factory_config_page.png
+      :width: 80%
+      :align: center
+
+      Factory config page (basic config and download content)
+
+2. **Basic Configuration**
+   - **Chip Model**: Select target chip model or "Auto Detect"
+   - **Download Baudrate**: Set programming baudrate (default 2000000)
+   - **APP Reset Baudrate**: Set baudrate when APP is running (default 115200)
+   - **Device Count**: Set number of devices to program (default 8)
+
+3. **Port Configuration**
+   - Click the "Port Configuration" button
+   - Configure the serial port for each channel (e.g., COM1, COM2, etc.)
+   - Ensure port configuration matches actual hardware connections
+
+.. figure:: ../../../_static/bk_flash/factory_port_config.png
+      :width: 70%
+      :align: center
+
+      Port configuration dialog
+
+4. **Download Content Configuration**
+   - Click the "Add" button to add content to be programmed
+   - You can add: Bin File (select bin to program), Extended Data (e.g., MAC address, device name), OTP/eFuse (add OTP or eFuse configuration file)
+
+.. figure:: ../../../_static/bk_flash/factory_download_content.png
+      :width: 80%
+      :align: center
+
+      Download content (Add BIN / Extended data / OTP eFuse)
+
+5. **Save Configuration**
+   - After configuration, click the "Save" button
+
+First Programming Workflow
+================================================
+
+After configuration is complete, you can start your first programming:
+
+1. **Switch to Programming Page**
+   - Click the "Flash" tab
+   - View status of all channels (default: "Standby")
+
+.. figure:: ../../../_static/bk_flash/factory_flash_page.png
+      :width: 80%
+      :align: center
+
+      Factory flash page (channel cards, Start Flash, statistics)
+
+2. **Check Configuration**
+   - Confirm port configuration is correct
+   - Confirm download content is configured
+   - Confirm devices are connected to the correct serial ports
+
+3. **Start Programming**
+   - Click the "Start Flash" button
+   - The system sends programming commands to all configured channels at once
+   - Each channel shows real-time status and progress
+
+4. **Monitor Programming**
+   - Observe status changes per channel
+   - View progress and elapsed time
+   - Note any channel errors
+
+5. **View Results**
+   - After programming completes, view statistics
+   - View success count, failure count, and success rate
+
+.. figure:: ../../../_static/bk_flash/factory_flash_result.png
+      :width: 80%
+      :align: center
+
+      Programming result and statistics
+
+Common Questions
+================================================
+
+**Q: Can I change the channel count?**  
+A: Yes, change "Device Count" in basic configuration.
+
+**Q: What if port configuration is wrong?**  
+A: Re-enter the configuration page, update port configuration, and save.
+
+.. _example-section:
+
+Usage Examples
+================================================
+
+This document provides usage examples for factory mode to help you use it for batch programming.
+
+Basic Configuration Examples
+================================================
+
+Configure 8-Channel Parallel Programming
+--------------------------------------------------------------
+
+1. **Enter Configuration Page**
+   - Switch to factory mode
+   - Click the "Config" tab
+   - Enter password to access the configuration page
+
+2. **Basic Configuration**
+   - Chip Model: BK7258 (or select Auto Detect)
+   - Download Baudrate: 2000000
+   - APP Reset Baudrate: 115200
+   - Device Count: 8
+   - Erase Option: Erase based on bin file size
+   - Restart After Flash: Enabled
+
+3. **Port Configuration**
+   - Click the "Port Configuration" button
+   - Configure serial ports for 8 channels: Channel 1: COM1, Channel 2: COM2, ... Channel 8: COM8
+
+4. **Save Configuration**
+   - Click the "Save" button to save configuration
+
+Download Content Configuration Examples
+================================================
+
+Add Bin File
+------------------
+
+1. In the "Download Content" section of the configuration page, click the "Add" button
+2. Select "Bin File"
+3. Select the path of the bin file to be programmed
+4. Confirm addition
+
+Add Extended Data (MAC Address)
+----------------------------------
+
+1. In the "Download Content" section, click the "Add" button
+2. Select "Extended Data"
+3. Fill in extended data information:
+   - **Name**: device_mac
+   - **Type**: hex(little endian)
+   - **Data Value**: feda10
+   - **Download Address**: 0x1000
+4. Confirm addition
+
+Add Extended Data (Device Name)
+----------------------------------
+
+1. In the "Download Content" section, click the "Add" button
+2. Select "Extended Data"
+3. Fill in extended data information:
+   - **Name**: device_name
+   - **Type**: string(big endian)
+   - **Data Value**: example
+   - **Download Address**: 0x2000
+4. Confirm addition
+
+Add OTP/eFuse File
+------------------
+
+1. In the "Download Content" section, click the "Add" button
+2. Select "OTP/eFuse"
+3. Select the OTP or eFuse configuration file (JSON format)
+4. Confirm addition
+
+Rolling Code Function Examples
+================================================
+
+Rolling code allows extended data to automatically increment per channel, suitable for scenarios that require unique identifiers per device.
+
+Configure Rolling Code Extended Data
+----------------------------------------------------------
+
+1. When adding extended data, enable the "Rolling Code" option
+2. Set rolling code step (e.g., 1)
+3. Set baseline value (e.g., 1000)
+4. Save configuration
+
+Rolling code example:
+- Channel 1 uses baseline: 1000
+- Channel 2 uses baseline + step: 1001
+- Channel 3 uses baseline + 2*step: 1002
+- And so on...
+
+Programming Examples
+================================================
+
+Single Programming
+------------------
+
+1. After configuration, switch to the "Flash" tab
+2. Check that all channels show "Standby"
+3. Confirm devices are connected to the correct serial ports
+4. Click the "Start Flash" button
+5. Observe programming progress per channel
+6. Wait for programming to complete
+7. View statistics (success count, failure count, success rate)
+
+Batch Programming
+------------------
+
+Batch programming follows the same process as single programming, with these differences:
+
+- Multiple channels are configured (e.g., 8 channels)
+- The system sends programming commands to all channels at once
+- Each channel runs independently
+- You can view the status of each channel in real time
+
+Multi-Channel Programming via CLI
+----------------------------------------
+
+Besides the GUI, you can use the CLI command ``batch_download`` for multi-channel parallel programming, matching factory mode behavior.
+
+**1. Multi-channel programming with the same firmware**
+
+Program the same bin to multiple ports (e.g., COM1, COM2, COM3, baudrate 1500000, reboot after download):
+
+.. code-block:: bash
+
+   .\\bk_loader.exe batch_download -p COM1,COM2,COM3 -b 1500000 ``--reset_baudrate`` 115200 -i D:/firmware.bin ``--reboot``
+
+- ``.\\bk_loader.exe``: CLI tool path (Windows; on Linux/macOS use ``bk_loader batch_download``)
+- ``batch_download``: Multi-channel programming subcommand
+- ``-p``: Comma-separated port list
+- ``-b``: Programming baudrate
+- ``--reset_baudrate``: APP reset baudrate
+- ``-i``: Bin file path
+- ``--reboot``: Reboot device after programming
+
+**2. Multi-channel programming with extended data (rolling code)**
+
+To write different extended data per channel, use ``--expand_data_batch`` with format ``name@type@addr@value``; add ``@step`` for per-channel increment (rolling). Example: MAC address (hex little-endian, type 0) at 0x1000, baseline feda10, step 1:
+
+.. code-block:: bash
+
+   .\\bk_loader.exe batch_download -p COM1,COM2,COM3 -b 1500000 ``--reset_baudrate`` 115200 -i D:/firmware.bin ``--expand_data_batch`` device_mac@0@0x1000@feda10@1 ``--reboot``
+
+- ``--expand_data_batch``: Extended data; multiple items comma-separated; each item is ``name@type@addr@value`` or ``name@type@addr@value@step`` (``step`` = increment per channel)
+
+**3. Multi-channel programming with OTP/eFuse**
+
+OTP and eFuse are specified via a JSON config file using ``--safe_json``:
+
+.. code-block:: bash
+
+   .\\bk_loader.exe batch_download -p COM1,COM2,COM3 -b 1500000 ``--reset_baudrate`` 115200 -i D:/firmware.bin ``--safe_json`` D:/safe.json ``--reboot``
+
+- ``--safe_json``: Path to JSON file for OTP/eFuse (and other safe) configuration
+
+**Common options**
+
+- ``-e`` / ``--erase``: Erase mode: ``none`` (no erase), ``all`` (full chip), ``bin`` (erase by bin regions, default)
+- ``--chipname``: Chip model (e.g., BK7258); if omitted, detected from device
+
+Advanced Feature Examples
+================================================
+
+Configure Programming Limit
+----------------------------------
+
+1. In basic configuration, enable "Flash Limit"
+2. Set the limit count (e.g., 100)
+3. Save configuration
+
+After enabling, the system stops programming when the specified count is reached.
+
+Configure Custom Baudrate
+-------------------------------
+
+1. In basic configuration, you can add custom download baudrates
+2. Add custom APP reset baudrates
+3. Save configuration
+
+Custom baudrates are merged with the default baudrate list for display.
+
+Configuration Save and Use
+================================================
+
+Save Configuration
+-------------------------------
+
+After completing configuration on the configuration page, click the "Save" button; configuration is written to the local default path. It is loaded automatically the next time you enter factory mode.
+
+To use the same configuration on another computer or location, copy the saved configuration file to the target path (on this machine, the factory config file under the application config directory).
+
+Common Usage Scenarios
+================================================
+
+Scenario 1: 8-Channel Parallel Programming of Same Firmware
+--------------------------------------------------------------
+
+- Configure 8 channels
+- Add one bin file
+- All channels program the same firmware
+- Suitable for standard product mass production
+
+Scenario 2: Multi-Channel Programming with Different MAC Addresses
+----------------------------------------------------------------------
+
+- Configure multiple channels
+- Add bin file
+- Add MAC address extended data and enable rolling code
+- Each channel is assigned a different MAC address automatically
+
+Scenario 3: Batch Programming with OTP
+------------------------------------------
+
+- Configure multiple channels
+- Add bin file
+- Add OTP configuration file
+- All channels program bin and OTP simultaneously
+
+Notes
+================================================
+
+- Ensure port configuration matches actual hardware connections
+- For multi-channel parallel programming, ensure serial connections are correct for each channel
+- Rolling code applies only to extended data, not bin files
+- Verify configuration in a test environment before using in production

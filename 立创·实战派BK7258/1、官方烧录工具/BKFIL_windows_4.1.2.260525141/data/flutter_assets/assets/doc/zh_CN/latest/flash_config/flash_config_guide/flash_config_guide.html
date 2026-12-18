@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="zh-CN" >
+<head>
+  <meta charset="utf-8" /><meta name="generator" content="Docutils 0.17.1: http://docutils.sourceforge.net/" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>外置 Flash 配置说明 &mdash; Beken Flash Image Loader 使用文档  v4.1.2 文档</title>
+      <link rel="stylesheet" href="../../_static/pygments.css" type="text/css" />
+      <link rel="stylesheet" href="../../_static/css/theme.css" type="text/css" />
+      <link rel="stylesheet" href="../../_static/css/custom.css" type="text/css" />
+      <link rel="stylesheet" href="../../_static/css/mixxx.css" type="text/css" />
+      <link rel="stylesheet" href="../../_static/css/widget-sidebar.css" type="text/css" />
+  <!--[if lt IE 9]>
+    <script src="../../_static/js/html5shiv.min.js"></script>
+  <![endif]-->
+  
+        <script data-url_root="../../" id="documentation_options" src="../../_static/documentation_options.js"></script>
+        <script src="../../_static/jquery.js"></script>
+        <script src="../../_static/underscore.js"></script>
+        <script src="../../_static/doctools.js"></script>
+        <script src="../../_static/js/custom.js"></script>
+        <script src="../../_static/translations.js"></script>
+        <script src="../../_static/js/widget-sidebar.js"></script>
+    <script src="../../_static/js/theme.js"></script>
+    <link rel="index" title="索引" href="../../genindex.html" />
+    <link rel="search" title="搜索" href="../../search.html" />
+    <link rel="next" title="工厂模式" href="../../factory/factory.html" />
+    <link rel="prev" title="外置 Flash 配置" href="../flash_config.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+            <a href="../../index.html" class="icon icon-home"> Beken Flash Image Loader 使用文档 
+            <img src="../../_static/armino_logo.png" class="logo" alt="Logo"/>
+          </a>
+              <div class="version">
+                v4.1.2
+              </div>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../search.html" method="get">
+    <input type="text" name="q" placeholder="在文档中搜索" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../../intro/intro.html">简介</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../download/download.html">    下载安装</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../quick_start/quick_start.html">快速开始</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../example/example.html">使用示例</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../features/features.html">功能介绍</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../flash_config.html">外置Flash配置</a><ul class="current">
+<li class="toctree-l2 current"><a class="current reference internal" href="#">外置 Flash 配置说明</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#id1">概述</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#id2">如何指定外置配置文件</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#bk-loader">命令行（bk_loader）</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#flutter-ui">Flutter UI</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="#id3">外置配置文件格式</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#id4">单条配置字段说明</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#id5">配置格式示例（节选）</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="#datasheet-flash">根据 Datasheet 添加一款新 Flash 的详细步骤</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#datasheet">在 Datasheet 中需要找什么</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#mid-flash-id">MID（Flash 型号 ID）</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#size-bit">Size（容量，单位 bit）</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#unprot-bits-prot-bits">状态寄存器与保护位（UNPROT_BITS / PROT_BITS）</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#r-sr-cmd-w-sr-cmd">R_SR_CMD 与 W_SR_CMD</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#lb-prot-bits">LB_PROT_BITS（可选）</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#id6">完整示例：从 Datasheet 到一条配置</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#id7">添加与验证流程小结</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="#id8">添加新 Flash 的简要步骤（内置或外置）</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#id9">常见问题</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../factory/factory.html">工厂模式</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../faq/faq.html">常见问题</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../release_notes/release_notes.html">发布日志</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../index.html">Beken Flash Image Loader 使用文档 </a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../index.html" class="icon icon-home"></a> &raquo;</li>
+          <li><a href="../flash_config.html">外置 Flash 配置</a> &raquo;</li>
+      <li>外置 Flash 配置说明</li>
+<li class="wy-breadcrumbs-aside">
+</li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="flash">
+<h1>外置 Flash 配置说明<a class="headerlink" href="#flash" title="永久链接至标题"></a></h1>
+<p>本文档说明如何在本项目中进行**外置 Flash 配置**，以扩展或定制工具支持的 Flash 芯片列表，而无需修改内置配置。</p>
+<div class="admonition note">
+<p class="admonition-title">备注</p>
+<p>外置 Flash 配置功能仅在工具版本 <strong>4.1.1.260312087</strong> 及以上提供。</p>
+</div>
+<section id="id1">
+<h2>概述<a class="headerlink" href="#id1" title="永久链接至标题"></a></h2>
+<p>项目支持两类 Flash 配置来源：</p>
+<table class="colwidths-given docutils align-default">
+<colgroup>
+<col style="width: 15%" />
+<col style="width: 45%" />
+<col style="width: 40%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>类型</p></th>
+<th class="head"><p>路径</p></th>
+<th class="head"><p>说明</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><strong>内置配置</strong></p></td>
+<td><p>工具内置</p></td>
+<td><p>随工具发布，包含 BK、GD、TH、XTX、BY、PY、UC、GT、XM 等厂商的多种 Flash。</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>外置配置</strong></p></td>
+<td><p>由用户指定路径的 YAML 文件（如 <code class="file docutils literal notranslate"><span class="pre">flash_config_out.yaml</span></code>）</p></td>
+<td><p>用于**追加**内置中不存在的 Flash 型号，不修改、不覆盖内置配置。</p></td>
+</tr>
+</tbody>
+</table>
+<p>工具运行时会先加载内置配置，再根据是否传入外置配置路径决定是否加载并**合并**外置配置。合并规则：<strong>仅将外置文件中 MID 在内置里不存在的条目追加到总列表</strong>，同 MID 时以内置为准。</p>
+</section>
+<section id="id2">
+<h2>如何指定外置配置文件<a class="headerlink" href="#id2" title="永久链接至标题"></a></h2>
+<section id="bk-loader">
+<h3>命令行（bk_loader）<a class="headerlink" href="#bk-loader" title="永久链接至标题"></a></h3>
+<p>通过参数 <code class="docutils literal notranslate"><span class="pre">--flash_config_path_out</span></code> 传入外置配置文件的**绝对路径或相对路径**：</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>bk_loader<span class="w"> </span>--flash_config_path_out<span class="w"> </span>/path/to/flash_config_out.yaml<span class="w"> </span>download<span class="w"> </span>-p<span class="w"> </span>COM3<span class="w"> </span>...
+</pre></div>
+</div>
+<p>未传该参数或路径指向的文件不存在时，仅使用内置配置，不会报错。</p>
+</section>
+<section id="flutter-ui">
+<h3>Flutter UI<a class="headerlink" href="#flutter-ui" title="永久链接至标题"></a></h3>
+<p>UI 在发起下载、擦除、读 Flash 等操作时，会自动设置外置配置路径，默认取自：</p>
+<table class="colwidths-given docutils align-default">
+<colgroup>
+<col style="width: 25%" />
+<col style="width: 75%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>平台</p></th>
+<th class="head"><p>默认外置配置文件路径</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><strong>Windows / Linux</strong></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&lt;可执行文件所在目录&gt;/data/flutter_assets/assets/config/flash_config_out.yaml</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>macOS</strong></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&lt;用户缓存目录&gt;/bkfil/config/flash_config_out.yaml</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<p>因此：</p>
+<ul class="simple">
+<li><p><strong>使用默认路径</strong>：在对应目录下创建或放置 <code class="file docutils literal notranslate"><span class="pre">flash_config_out.yaml</span></code>，按下一节格式填写内容即可，UI 会自动传入该路径。</p></li>
+</ul>
+</section>
+</section>
+<section id="id3">
+<h2>外置配置文件格式<a class="headerlink" href="#id3" title="永久链接至标题"></a></h2>
+<p>外置文件格式与内置配置**完全一致**：一个 YAML 数组，每个元素为一条 Flash 配置（共 9 列）。以下为格式示例。</p>
+<section id="id4">
+<h3>单条配置字段说明<a class="headerlink" href="#id4" title="永久链接至标题"></a></h3>
+<table class="colwidths-given docutils align-default">
+<colgroup>
+<col style="width: 8%" />
+<col style="width: 20%" />
+<col style="width: 15%" />
+<col style="width: 57%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>列序号</p></th>
+<th class="head"><p>字段名（含义）</p></th>
+<th class="head"><p>类型</p></th>
+<th class="head"><p>说明</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>1</p></td>
+<td><p><strong>MID</strong></p></td>
+<td><p>hex</p></td>
+<td><p>Flash 厂商/型号 ID，用于与芯片读出的 Flash ID 匹配。</p></td>
+</tr>
+<tr class="row-odd"><td><p>2</p></td>
+<td><p><strong>IC Name</strong></p></td>
+<td><p>string</p></td>
+<td><p>Flash IC 型号名称。</p></td>
+</tr>
+<tr class="row-even"><td><p>3</p></td>
+<td><p><strong>Manufactor</strong></p></td>
+<td><p>string</p></td>
+<td><p>制造商。</p></td>
+</tr>
+<tr class="row-odd"><td><p>4</p></td>
+<td><p><strong>Size</strong></p></td>
+<td><p>int</p></td>
+<td><p>容量，单位为 bit（如 4MB 写为 <code class="docutils literal notranslate"><span class="pre">4*1024*1024</span></code>）。</p></td>
+</tr>
+<tr class="row-even"><td><p>5</p></td>
+<td><p><strong>UNPROT_BITS</strong></p></td>
+<td><p>数组</p></td>
+<td><p>解保护时状态寄存器控制位（bit 数组），一般关心 CMP、BPx。不关心填 <code class="docutils literal notranslate"><span class="pre">null</span></code>。</p></td>
+</tr>
+<tr class="row-odd"><td><p>6</p></td>
+<td><p><strong>PROT_BITS</strong></p></td>
+<td><p>数组</p></td>
+<td><p>加保护时状态寄存器控制位（bit 数组），一般关心 CMP、BPx。</p></td>
+</tr>
+<tr class="row-even"><td><p>7</p></td>
+<td><p><strong>LB_PROT_BITS</strong></p></td>
+<td><p>数组</p></td>
+<td><p>LB 保护相关位，无则填 <code class="docutils literal notranslate"><span class="pre">null</span></code>。</p></td>
+</tr>
+<tr class="row-odd"><td><p>8</p></td>
+<td><p><strong>R_SR_CMD</strong></p></td>
+<td><p>hex 或 list</p></td>
+<td><p>读状态寄存器命令，最多 4 字节；多字节可写为 <code class="docutils literal notranslate"><span class="pre">[0x05,</span> <span class="pre">0x35]</span></code>。</p></td>
+</tr>
+<tr class="row-even"><td><p>9</p></td>
+<td><p><strong>W_SR_CMD</strong></p></td>
+<td><p>hex 或 list</p></td>
+<td><p>写状态寄存器命令（加/解保护）；0x01 支持多 SR 时有的芯片可只填 <code class="docutils literal notranslate"><span class="pre">0x01</span></code>。</p></td>
+</tr>
+</tbody>
+</table>
+<p>同一 MID 若已在内置中存在，则外置中该条会被忽略（以内置为准）。</p>
+</section>
+<section id="id5">
+<h3>配置格式示例（节选）<a class="headerlink" href="#id5" title="永久链接至标题"></a></h3>
+<p>以下为内置配置的格式示例（节选）。外置配置使用相同格式，仅需提供需要**追加**的条目（MID 不与内置重复）：</p>
+<div class="literal-block-wrapper docutils container" id="id10">
+<div class="code-block-caption"><span class="caption-text">配置格式示例（节选）</span><a class="headerlink" href="#id10" title="永久链接至代码"></a></div>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="c1"># 该配置文件用于配置flash信息，工具会根据配置信息做相应的flash操作</span>
+
+<span class="c1"># 注意: 错误的配置信息会导致不可预知的错误，添加新的flash的时请认真核对信息</span>
+
+
+<span class="c1">#############################################################</span>
+<span class="c1">#################       参数说明      ########################</span>
+<span class="c1">#############################################################</span>
+<span class="c1"># MID: flash MID，类型: hex   </span>
+<span class="c1"># IC Name: flash的IC名称  类型:string</span>
+<span class="c1"># Manufactor: 制造商      类型:string</span>
+<span class="c1"># Size: flash容量         类型:int 单位为bit</span>
+<span class="c1"># UNPROT_CMD: flash寄存器解保护控制位内容 (bit数组) 一般只关心CMP、BPx bit位</span>
+<span class="c1"># PROT_CMD: flash寄存器加保护命令控制位内容 (bit数组)  一般只关心CMP、BPx bit位</span>
+<span class="c1"># R_SR_CMD（Read status register）: 状态寄存器读命令，最多支持4个字节</span>
+<span class="c1"># W_SR_CMD（Write status register）: 状态寄存器写命令(用于Flash加保护和解保护操作)(0x01支持写入多个SR时，可以忽略0x31指令，只填写0x01即可)</span>
+
+<span class="c1">#############################################################</span>
+<span class="c1">#################       如何添加新的flash      ###############</span>
+<span class="c1">#############################################################</span>
+<span class="c1"># </span>
+<span class="c1">#  1. 获取flash的datasheet</span>
+<span class="c1">#  2. 从datasheet中获取上述&quot;参数说明&quot;中所需的信息</span>
+<span class="c1">#  3. 参考下面已有的flash配置，添加后保存 （修改前建议备份一下配置文件，以便出现错误后恢复）</span>
+<span class="c1">#  4. 关闭工具后重新打开</span>
+<span class="c1"># </span>
+
+<span class="p p-Indicator">[</span>
+<span class="w">  </span><span class="c1">#       MID       |      IC Name         |      manufactor        |         size(bit)         |                                      UNPROT_BITS                                 |                              PROT_BITS                                        |                              LB_PROT_BITS                                                       |          R_SR_CMD             |        W_SR_CMD         </span>
+<span class="w">  </span><span class="c1">#BK</span>
+<span class="w">  </span><span class="p p-Indicator">[</span><span class="w">  </span><span class="nv">0x00424b01</span><span class="w">      </span><span class="p p-Indicator">,</span><span class="w">     </span><span class="nv">BK</span><span class="w">              </span><span class="p p-Indicator">,</span><span class="w">        </span><span class="nv">BK</span><span class="w">              </span><span class="p p-Indicator">,</span><span class="w">     </span><span class="nv">4 * 1024 * 1024</span><span class="w">       </span><span class="p p-Indicator">,</span><span class="w">  </span><span class="p p-Indicator">[</span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">]</span><span class="w">                               </span><span class="p p-Indicator">,</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">]</span><span class="w">                               </span><span class="p p-Indicator">,</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">]</span><span class="w">                                                </span><span class="p p-Indicator">,</span><span class="w">          </span><span class="nv">0xff</span><span class="w">                   </span><span class="p p-Indicator">,</span><span class="w">         </span><span class="nv">0xff</span><span class="w">             </span><span class="p p-Indicator">],</span>
+<span class="w">  </span><span class="c1">#GD</span>
+<span class="w">  </span><span class="p p-Indicator">[</span><span class="w">  </span><span class="nv">0x00134051</span><span class="w">      </span><span class="p p-Indicator">,</span><span class="w">     </span><span class="nv">MD25D40D</span><span class="w">        </span><span class="p p-Indicator">,</span><span class="w">        </span><span class="nv">GD</span><span class="w">              </span><span class="p p-Indicator">,</span><span class="w">     </span><span class="nv">4 * 1024 * 1024</span><span class="w">       </span><span class="p p-Indicator">,</span><span class="w">  </span><span class="p p-Indicator">[</span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">]</span><span class="w">                                              </span><span class="p p-Indicator">,</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">1</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">1</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">1</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">]</span><span class="w">                                              </span><span class="p p-Indicator">,</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">]</span><span class="w">                                                </span><span class="p p-Indicator">,</span><span class="w">          </span><span class="nv">0x05</span><span class="w">                   </span><span class="p p-Indicator">,</span><span class="w">         </span><span class="nv">0x01</span><span class="w">             </span><span class="p p-Indicator">],</span>
+<span class="w">  </span><span class="p p-Indicator">[</span><span class="w">  </span><span class="nv">0x001540c8</span><span class="w">      </span><span class="p p-Indicator">,</span><span class="w">     </span><span class="nv">GD25Q16C</span><span class="w">        </span><span class="p p-Indicator">,</span><span class="w">        </span><span class="nv">GD</span><span class="w">              </span><span class="p p-Indicator">,</span><span class="w">     </span><span class="nv">16 * 1024 * 1024</span><span class="w">      </span><span class="p p-Indicator">,</span><span class="w">  </span><span class="p p-Indicator">[</span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">]</span><span class="w"> </span><span class="p p-Indicator">,</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">1</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">1</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">1</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">]</span><span class="w"> </span><span class="p p-Indicator">,</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">],</span><span class="w">          </span><span class="p p-Indicator">[</span><span class="nv">0x05</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0x35</span><span class="p p-Indicator">]</span><span class="w">           </span><span class="p p-Indicator">,</span><span class="w">         </span><span class="nv">0x01</span><span class="w">             </span><span class="p p-Indicator">],</span>
+<span class="p p-Indicator">]</span>
+</pre></div>
+</div>
+</div>
+<p>外置配置时，可复制上述或内置配置中任意一条，修改 MID、型号名、容量和寄存器相关字段后，放入外置 YAML 作为起点，再按 datasheet 调整。</p>
+</section>
+</section>
+<section id="datasheet-flash">
+<h2>根据 Datasheet 添加一款新 Flash 的详细步骤<a class="headerlink" href="#datasheet-flash" title="永久链接至标题"></a></h2>
+<p>下面说明如何从 Flash 芯片的 <strong>datasheet（数据手册）</strong> 中逐项提取信息，填成一条可用的配置。</p>
+<section id="datasheet">
+<h3>在 Datasheet 中需要找什么<a class="headerlink" href="#datasheet" title="永久链接至标题"></a></h3>
+<p>建议先看目录，重点查找以下内容（不同厂商章节名可能略有差异）：</p>
+<table class="colwidths-given docutils align-default">
+<colgroup>
+<col style="width: 20%" />
+<col style="width: 45%" />
+<col style="width: 35%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>配置项</p></th>
+<th class="head"><p>Datasheet 中常见章节/表名</p></th>
+<th class="head"><p>说明</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><strong>MID</strong></p></td>
+<td><p>“Read ID” / “JEDEC ID” / “Manufacturer and Device ID”</p></td>
+<td><p>读 ID 命令（多为 <strong>0x9F</strong>）返回的字节。</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>容量</strong></p></td>
+<td><p>“Memory Size” / “Density” / 型号后缀（如 Q16 = 16Mbit）</p></td>
+<td><p>单位可能是 Mbit 或 Mbyte，需换算成本工具用的 <strong>bit</strong>。</p></td>
+</tr>
+<tr class="row-even"><td><p><strong>状态寄存器</strong></p></td>
+<td><p>“Status Register” / “SR” / “Block Protection (BP)” / “Security Registers”</p></td>
+<td><p>用于写保护/解保护，一般有 SR1、有的还有 SR2/SR3。</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>读 SR 命令</strong></p></td>
+<td><p>“Read Status Register” / 指令表</p></td>
+<td><p>常见：SR1=**0x05**，SR2=**0x35**，SR3=**0x15**。</p></td>
+</tr>
+<tr class="row-even"><td><p><strong>写 SR 命令</strong></p></td>
+<td><p>“Write Status Register” / 指令表</p></td>
+<td><p>常见：写 SR1=**0x01**，写 SR2=**0x31**，写 SR3=**0x11**。</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="mid-flash-id">
+<h3>MID（Flash 型号 ID）<a class="headerlink" href="#mid-flash-id" title="永久链接至标题"></a></h3>
+<ul class="simple">
+<li><p>工具通过 <strong>SPI 命令 0x9F（Read JEDEC ID）</strong> 从 Flash 读出 3 个字节，并组合成一个 24 位的 MID。</p></li>
+<li><p><strong>Datasheet 查法</strong>：在 “Read JEDEC ID” 或 “Manufacturer and Device ID” 表中看返回值，通常为：
+- <strong>Byte 1</strong>：Manufacturer ID（如 0xC8 = GigaDevice）
+- <strong>Byte 2</strong>：Device ID 高字节
+- <strong>Byte 3</strong>：Device ID 低字节</p></li>
+<li><p><strong>配置写法</strong>：将上述 3 字节按 <strong>高字节在前</strong> 组成一个 hex 数，前面补 0 写成 4 位或更多 hex，例如：
+- 若返回 <code class="docutils literal notranslate"><span class="pre">0xC8,</span> <span class="pre">0x40,</span> <span class="pre">0x15</span></code>，则 MID = <code class="docutils literal notranslate"><span class="pre">0x001540c8``（即</span> <span class="pre">0x15</span> <span class="pre">0x40</span> <span class="pre">0xC8</span> <span class="pre">拼成</span> <span class="pre">24</span> <span class="pre">位，或</span> <span class="pre">datasheet</span> <span class="pre">写为</span> <span class="pre">15</span> <span class="pre">40</span> <span class="pre">C8</span> <span class="pre">时对应</span> <span class="pre">``0x001540c8</span></code>）。</p></li>
+<li><p>若 datasheet 只写 “JEDEC ID: 15 40 C8”，则 MID 填 <code class="docutils literal notranslate"><span class="pre">0x001540c8</span></code> 即可（具体字节顺序以工具实际读出的 3 字节为准，可与已有同厂型号对照）。</p></li>
+</ul>
+</section>
+<section id="size-bit">
+<h3>Size（容量，单位 bit）<a class="headerlink" href="#size-bit" title="永久链接至标题"></a></h3>
+<ul class="simple">
+<li><p>本工具配置里的 <strong>Size 单位为 bit</strong>，且为**总容量**。</p></li>
+<li><p><strong>Datasheet 常见写法</strong>：如 “16 Mbit”、”2 MB”。</p></li>
+<li><p><strong>换算</strong>：
+- 若写的是 <strong>Mbit</strong>：Size = 16*1024*1024（16Mbit）。
+- 若写的是 <strong>MB（Byte）</strong>：先乘 8 再按 bit 算，如 2MB = 2×1024×1024×8，也可写成 16×1024×1024（16Mbit）。</p></li>
+<li><p>配置中直接写表达式即可，例如：<code class="docutils literal notranslate"><span class="pre">4*1024*1024</span></code>、<code class="docutils literal notranslate"><span class="pre">32*1024*1024</span></code>。</p></li>
+</ul>
+</section>
+<section id="unprot-bits-prot-bits">
+<h3>状态寄存器与保护位（UNPROT_BITS / PROT_BITS）<a class="headerlink" href="#unprot-bits-prot-bits" title="永久链接至标题"></a></h3>
+<p>工具在**擦写前会解保护（unprotect）**，<strong>擦写后可选择加保护（protect）</strong>。这通过**写状态寄存器（Status Register）** 实现，需要从 datasheet 中明确：</p>
+<ul class="simple">
+<li><p>哪些**位**控制“块保护”（Block Protect，常叫 <strong>BP2、BP1、BP0</strong> 或 SR1 的 bit2~bit4）；</p></li>
+<li><p>是否有 <strong>CMP（Complement Protect）</strong> 等位；</p></li>
+<li><p>解保护时这些位应写成 0 还是 1，加保护时写成 1 还是 0（有的芯片 CMP=1 表示反转保护含义）。</p></li>
+</ul>
+<p><strong>配置里的 bit 数组规则：</strong></p>
+<ul class="simple">
+<li><p>数组按 <strong>从高到低</strong> 排列：<strong>第 1 个元素对应字节的最高位（MSB），最后一个对应最低位（LSB）</strong>。</p></li>
+<li><p>若芯片有 <strong>2 个状态寄存器 SR1、SR2</strong>，则数组共 <strong>16 个元素</strong>：前 8 个是 SR1（bit7…bit0），后 8 个是 SR2（bit7…bit0）。</p></li>
+<li><p>若芯片只有 <strong>1 个状态寄存器（8 位）</strong>，则数组共 <strong>8 个元素</strong>。</p></li>
+<li><p>每个元素取值：
+- <code class="docutils literal notranslate"><span class="pre">0</span></code> 或 <code class="docutils literal notranslate"><span class="pre">1</span></code>：表示解保护/加保护时要强制写成 0 或 1；
+- <code class="docutils literal notranslate"><span class="pre">null</span></code>：表示不关心、不修改该位（读回后保留原值再写回）。</p></li>
+</ul>
+<p><strong>Datasheet 典型 SR1 表（仅作示意）：</strong></p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 11%" />
+<col style="width: 11%" />
+<col style="width: 11%" />
+<col style="width: 11%" />
+<col style="width: 11%" />
+<col style="width: 11%" />
+<col style="width: 11%" />
+<col style="width: 11%" />
+<col style="width: 11%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Bit</p></th>
+<th class="head"><p>7</p></th>
+<th class="head"><p>6</p></th>
+<th class="head"><p>5</p></th>
+<th class="head"><p>4</p></th>
+<th class="head"><p>3</p></th>
+<th class="head"><p>2</p></th>
+<th class="head"><p>1</p></th>
+<th class="head"><p>0</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>名</p></td>
+<td><p>SRP</p></td>
+<td><p>(reserved)</p></td>
+<td><p>(reserved)</p></td>
+<td><p>BP2</p></td>
+<td><p>BP1</p></td>
+<td><p>BP0</p></td>
+<td><p>WEL</p></td>
+<td><p>BUSY</p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p><strong>解保护</strong>：BP2、BP1、BP0 都应为 0，在对应位置填 <code class="docutils literal notranslate"><span class="pre">0</span></code>，其余不修改填 <code class="docutils literal notranslate"><span class="pre">null</span></code>。</p></li>
+<li><p><strong>加保护</strong>：BP2、BP1、BP0 设为 1 表示保护一定区域，在对应位置填 <code class="docutils literal notranslate"><span class="pre">1</span></code>，其余填 <code class="docutils literal notranslate"><span class="pre">null</span></code>。</p></li>
+</ul>
+<p>例如只关心 SR1 的 bit5~bit2（BP2 BP1 BP0 和一位 reserved），8 位配置可写成：</p>
+<ul class="simple">
+<li><p>UNPROT：<code class="docutils literal notranslate"><span class="pre">[null,</span> <span class="pre">null,</span> <span class="pre">0,</span> <span class="pre">0,</span> <span class="pre">0,</span> <span class="pre">0,</span> <span class="pre">null,</span> <span class="pre">null]</span></code>（BP 全 0）</p></li>
+<li><p>PROT：<code class="docutils literal notranslate"><span class="pre">[null,</span> <span class="pre">null,</span> <span class="pre">0,</span> <span class="pre">1,</span> <span class="pre">1,</span> <span class="pre">1,</span> <span class="pre">null,</span> <span class="pre">null]</span></code>（BP 设为 111 表示全片保护，具体以 datasheet 为准）</p></li>
+</ul>
+<p>若是 16 位（SR1+SR2），则前 8 个为 SR1，后 8 个为 SR2；SR2 中不涉及的位全部填 <code class="docutils literal notranslate"><span class="pre">null</span></code>。</p>
+</section>
+<section id="r-sr-cmd-w-sr-cmd">
+<h3>R_SR_CMD 与 W_SR_CMD<a class="headerlink" href="#r-sr-cmd-w-sr-cmd" title="永久链接至标题"></a></h3>
+<ul class="simple">
+<li><p><strong>R_SR_CMD（读状态寄存器）</strong>
+- Datasheet 中 “Read Status Register” 的指令码，常见：读 SR1 为 0x05，读 SR2 为 0x35，读 SR3 为 0x15。
+- 若只有 1 个 SR：填 <code class="docutils literal notranslate"><span class="pre">0x05</span></code>。
+- 若有 2 个 SR（SR1+SR2）：填 <code class="docutils literal notranslate"><span class="pre">[0x05,</span> <span class="pre">0x35]</span></code>，顺序与 UNPROT_BITS/PROT_BITS 的字节顺序一致（先 SR1 再 SR2）。</p></li>
+<li><p><strong>W_SR_CMD（写状态寄存器）</strong>
+- Datasheet 中 “Write Status Register” 的指令码，常见：写 SR1 为 0x01，写 SR2 为 0x31，写 SR3 为 0x11。
+- 若芯片只支持用 0x01 写 SR1（一次写一个字节）：W_SR_CMD 填 <code class="docutils literal notranslate"><span class="pre">0x01</span></code> 即可；工具会按 R_SR_CMD 的个数依次写每个 SR。
+- 若芯片支持分别写 SR1、SR2（如 0x01 写 SR1、0x31 写 SR2）：填 <code class="docutils literal notranslate"><span class="pre">[0x01,</span> <span class="pre">0x31]</span></code>。
+- 部分芯片 0x01 可一次写多个 SR，则有时只需填 <code class="docutils literal notranslate"><span class="pre">0x01</span></code>，具体以 datasheet 为准。</p></li>
+</ul>
+</section>
+<section id="lb-prot-bits">
+<h3>LB_PROT_BITS（可选）<a class="headerlink" href="#lb-prot-bits" title="永久链接至标题"></a></h3>
+<ul class="simple">
+<li><p>部分 Flash 有 <strong>Security Register / Lock Bit（LB）</strong> 等保护，对应 SR2 或 SR3 的某些位。</p></li>
+<li><p>若 datasheet 中有 “LB”、”Security Register”、”Block Protection (SR2)” 等表，且需要工具参与解/加保护，则在 <strong>LB_PROT_BITS</strong> 中按与 UNPROT_BITS/PROT_BITS 相同的 bit 顺序填写；不涉及则整段填 <code class="docutils literal notranslate"><span class="pre">null</span></code>。</p></li>
+<li><p>若不确定，可先照抄同厂、同系列已支持型号的 LB_PROT_BITS（或全 <code class="docutils literal notranslate"><span class="pre">null</span></code>），再根据实测调整。</p></li>
+</ul>
+</section>
+<section id="id6">
+<h3>完整示例：从 Datasheet 到一条配置<a class="headerlink" href="#id6" title="永久链接至标题"></a></h3>
+<p>假设为 GD25Q16C（16Mbit）添加配置，从 datasheet 查到：</p>
+<ul class="simple">
+<li><p><strong>JEDEC ID</strong>：15 40 C8 → MID = <code class="docutils literal notranslate"><span class="pre">0x001540c8</span></code></p></li>
+<li><p><strong>容量</strong>：16 Mbit，Size = <code class="docutils literal notranslate"><span class="pre">16*1024*1024</span></code></p></li>
+<li><p><strong>SR1</strong>：有 BP2、BP1、BP0；解保护时 BP=000，加保护时 BP=111；其余位不修改</p></li>
+<li><p><strong>SR2</strong>：本工具不修改 → 全 null</p></li>
+<li><p><strong>读 SR</strong>：0x05（SR1）、0x35（SR2）→ R_SR_CMD = <code class="docutils literal notranslate"><span class="pre">[0x05,</span> <span class="pre">0x35]</span></code></p></li>
+<li><p><strong>写 SR</strong>：0x01 写 SR1 即可（或 0x01/0x31 各写一个）→ W_SR_CMD = <code class="docutils literal notranslate"><span class="pre">0x01</span></code> 或 <code class="docutils literal notranslate"><span class="pre">[0x01,</span> <span class="pre">0x31]</span></code></p></li>
+</ul>
+<p>则配置中一条可写成（YAML 数组一行，这里拆成多行便于阅读）。示例：</p>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="p p-Indicator">[</span><span class="w"> </span><span class="nv">0x001540c8</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">&quot;GD25Q16C&quot;</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">&quot;GD&quot;</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">16*1024*1024</span><span class="p p-Indicator">,</span>
+<span class="w">  </span><span class="p p-Indicator">[</span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">],</span><span class="w">   </span><span class="c1"># UNPROT: SR1 的 BP 全 0，SR2 不关心</span>
+<span class="w">  </span><span class="p p-Indicator">[</span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">1</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">1</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">1</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">],</span><span class="w">   </span><span class="c1"># PROT:  SR1 的 BP 设为 111，SR2 不关心</span>
+<span class="w">  </span><span class="p p-Indicator">[</span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">],</span><span class="w">  </span><span class="c1"># LB 不涉及</span>
+<span class="w">  </span><span class="p p-Indicator">[</span><span class="nv">0x05</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0x35</span><span class="p p-Indicator">],</span>
+<span class="w">  </span><span class="nv">0x01</span>
+<span class="p p-Indicator">]</span>
+</pre></div>
+</div>
+<p>若该芯片只有 8 位 SR1（无 SR2），则 UNPROT_BITS/PROT_BITS 只写 8 个元素，R_SR_CMD 只写 <code class="docutils literal notranslate"><span class="pre">0x05</span></code>，例如：</p>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="p p-Indicator">[</span><span class="w"> </span><span class="nv">0x00134051</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">&quot;MD25D40D&quot;</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">&quot;GD&quot;</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">4*1024*1024</span><span class="p p-Indicator">,</span>
+<span class="w">  </span><span class="p p-Indicator">[</span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">],</span>
+<span class="w">  </span><span class="p p-Indicator">[</span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">1</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">1</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">1</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">],</span>
+<span class="w">  </span><span class="p p-Indicator">[</span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">null</span><span class="p p-Indicator">],</span>
+<span class="w">  </span><span class="nv">0x05</span><span class="p p-Indicator">,</span>
+<span class="w">  </span><span class="nv">0x01</span>
+<span class="p p-Indicator">]</span>
+</pre></div>
+</div>
+</section>
+<section id="id7">
+<h3>添加与验证流程小结<a class="headerlink" href="#id7" title="永久链接至标题"></a></h3>
+<ol class="arabic simple">
+<li><p><strong>拿到 datasheet</strong>，按 4.1 的表格找到 JEDEC ID、容量、Status Register、读/写 SR 指令。</p></li>
+<li><p><strong>确定 MID</strong>：0x9F 返回的 3 字节 → 写成 <code class="docutils literal notranslate"><span class="pre">0x00MMMMDD</span></code> 形式。</p></li>
+<li><p><strong>确定 Size</strong>：按 Mbit/MB 换算成 bit，写 <code class="docutils literal notranslate"><span class="pre">N*1024*1024</span></code> 或等价表达式。</p></li>
+<li><p><strong>画出 SR 的 bit 表</strong>，确定哪些位是 BP/CMP，解保护与加保护时各应为何值；按 MSB 到 LSB、SR1 再 SR2 填 UNPROT_BITS、PROT_BITS（不修改的填 null）。</p></li>
+<li><p>填 R_SR_CMD、W_SR_CMD（单字节或列表），LB 不需要则 LB_PROT_BITS 全 null。</p></li>
+<li><p>在内置配置或外置 YAML 中新增一条，保存。</p></li>
+<li><p><strong>验证</strong>：连接真实设备，执行 download 或 erase，确认能识别到该 Flash 且擦写正常；若报 “No support flash” 请检查 MID 是否与工具读出的 3 字节一致。</p></li>
+</ol>
+<div class="admonition note">
+<p class="admonition-title">备注</p>
+<p>错误的 BP/CMP 或写 SR 命令可能导致无法解保护或误保护，修改前请备份配置文件，并严格按 datasheet 核对。</p>
+</div>
+</section>
+</section>
+<section id="id8">
+<h2>添加新 Flash 的简要步骤（内置或外置）<a class="headerlink" href="#id8" title="永久链接至标题"></a></h2>
+<ol class="arabic simple">
+<li><p>获取该 Flash 的 datasheet，按**第 4 节**逐项提取 MID、Size、状态寄存器及 R/W SR 命令。</p></li>
+<li><p>在内置配置或外置 YAML 中新增一条 9 列数组；外置时保存到 <code class="file docutils literal notranslate"><span class="pre">flash_config_out.yaml</span></code> 或指定路径。</p></li>
+<li><p>命令行验证时加上 <code class="docutils literal notranslate"><span class="pre">--flash_config_path_out</span></code>；UI 验证时确保外置文件在默认路径。</p></li>
+<li><p>执行 download/erase 等操作，确认能识别并正常擦写。</p></li>
+</ol>
+</section>
+<section id="id9">
+<h2>常见问题<a class="headerlink" href="#id9" title="永久链接至标题"></a></h2>
+<p><strong>Q：外置配置不生效？</strong></p>
+<ul class="simple">
+<li><p>确认传入的路径是否正确、文件是否存在。</p></li>
+<li><p>确认外置文件是合法 YAML，且根节点为数组，每条为 9 列。</p></li>
+<li><p>若 MID 与内置重复，会以内置为准，外置同 MID 条目不会生效。</p></li>
+</ul>
+<p><strong>Q：UI 下外置文件放在哪里？</strong></p>
+<ul class="simple">
+<li><p>Windows/Linux：放在可执行文件目录下的 <code class="file docutils literal notranslate"><span class="pre">data/flutter_assets/assets/config/flash_config_out.yaml</span></code>。</p></li>
+<li><p>macOS：放在用户缓存目录下的 <code class="file docutils literal notranslate"><span class="pre">bkfil/config/flash_config_out.yaml</span></code>。</p></li>
+<li><p>UI 仅支持上述默认路径，不支持自定义路径。</p></li>
+</ul>
+<p><strong>Q：修改配置后需要重启吗？</strong></p>
+<ul class="simple">
+<li><p>每次执行 download/erase/read 等操作时会重新加载配置，无需重启进程；但若使用 UI，建议重新执行一次任务以确保读到最新文件内容。</p></li>
+</ul>
+<p>—</p>
+<p>以上即为本项目外置 Flash 的配置方式与说明。新增 Flash 时请务必对照 datasheet 核对 MID、容量及状态寄存器相关字段，避免误配置导致擦写异常。</p>
+</section>
+</section>
+
+
+           </div>
+             <div class="articleComments">
+    <p style="text-align:center" id="doc-feedback"></p>
+    
+
+             </div>
+          </div>
+          <footer>
+  
+    <div class="rst-footer-buttons" role="navigation" aria-label="footer navigation">
+      
+        <a href="../../factory/factory.html" class="btn btn-neutral float-right" title="工厂模式" accesskey="n" rel="next">下一页 <span class="fa fa-arrow-circle-right"></span></a>
+      
+      
+        <a href="../flash_config.html" class="btn btn-neutral float-left" title="外置 Flash 配置" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left"></span> 上一页</a>
+      
+    </div>
+  
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>
+        &copy; Copyright 2020 - 2026 博通集成电路（上海）股份有限公司。 更新时间: 2026-05-25 16:11:16 
+
+    </p>
+  </div> 
+
+</footer>
+
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

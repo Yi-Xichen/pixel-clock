@@ -1,0 +1,9 @@
+下载安装
+==============================
+
+:link_to_translation:`en:[English]`
+
+.. toctree::
+   :maxdepth: 1
+
+   下载安装 <download_guide/download_guide>

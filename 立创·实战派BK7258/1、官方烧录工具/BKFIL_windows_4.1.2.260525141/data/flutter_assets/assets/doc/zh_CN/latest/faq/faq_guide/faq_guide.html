@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="zh-CN" >
+<head>
+  <meta charset="utf-8" /><meta name="generator" content="Docutils 0.17.1: http://docutils.sourceforge.net/" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>如何区分安全芯片和非安全芯片 &mdash; Beken Flash Image Loader 使用文档  v4.1.2 文档</title>
+      <link rel="stylesheet" href="../../_static/pygments.css" type="text/css" />
+      <link rel="stylesheet" href="../../_static/css/theme.css" type="text/css" />
+      <link rel="stylesheet" href="../../_static/css/custom.css" type="text/css" />
+      <link rel="stylesheet" href="../../_static/css/mixxx.css" type="text/css" />
+      <link rel="stylesheet" href="../../_static/css/widget-sidebar.css" type="text/css" />
+  <!--[if lt IE 9]>
+    <script src="../../_static/js/html5shiv.min.js"></script>
+  <![endif]-->
+  
+        <script data-url_root="../../" id="documentation_options" src="../../_static/documentation_options.js"></script>
+        <script src="../../_static/jquery.js"></script>
+        <script src="../../_static/underscore.js"></script>
+        <script src="../../_static/doctools.js"></script>
+        <script src="../../_static/js/custom.js"></script>
+        <script src="../../_static/translations.js"></script>
+        <script src="../../_static/js/widget-sidebar.js"></script>
+    <script src="../../_static/js/theme.js"></script>
+    <link rel="index" title="索引" href="../../genindex.html" />
+    <link rel="search" title="搜索" href="../../search.html" />
+    <link rel="next" title="release notes" href="../../release_notes/release_notes.html" />
+    <link rel="prev" title="常见问题" href="../faq.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+            <a href="../../index.html" class="icon icon-home"> Beken Flash Image Loader 使用文档 
+            <img src="../../_static/armino_logo.png" class="logo" alt="Logo"/>
+          </a>
+              <div class="version">
+                v4.1.2
+              </div>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../search.html" method="get">
+    <input type="text" name="q" placeholder="在文档中搜索" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../../intro/intro.html">简介</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../download/download.html">    下载安装</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../quick_start/quick_start.html">快速开始</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../example/example.html">使用示例</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../features/features.html">功能介绍</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../flash_config/flash_config.html">外置Flash配置</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../factory/factory.html">工厂模式</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../faq.html">常见问题</a><ul class="current">
+<li class="toctree-l2 current"><a class="current reference internal" href="#">如何区分安全芯片和非安全芯片</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#bkfil">BKFIL是否可以直接查看芯片是否开启安全</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id2">打开工具后，在串口下拉菜单中找不到对应串口</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#get-bus-fail">烧录过程中，出现‘Get bus fail’ 错误</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#windows-7-kernel32">在 Windows 7 环境中出现 KERNEL32 错误</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#linux-cli">Linux 系统下运行 CLI 提示权限不足</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#linux-gui">Linux 系统下运行 GUI 提示权限不足</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#linux">Linux 系统下查找不到串口，或串口权限不足</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#macos-bk-loader-command-not-found">macOS 终端执行 bk_loader 提示 command not found</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#macos-bk-loader-write-permission-denied-operation-not-permitted">macOS 上执行 bk_loader 出现 write permission denied / Operation not permitted</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#macos-bk-loader-cli">如何在 macOS 上卸载 bk_loader CLI</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#intel-mac-2-mbps">Intel 架构 Mac 烧录波特率高于 2 Mbps 时失败</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../release_notes/release_notes.html">发布日志</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../index.html">Beken Flash Image Loader 使用文档 </a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../index.html" class="icon icon-home"></a> &raquo;</li>
+          <li><a href="../faq.html">常见问题</a> &raquo;</li>
+      <li>如何区分安全芯片和非安全芯片</li>
+<li class="wy-breadcrumbs-aside">
+</li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="id1">
+<h1>如何区分安全芯片和非安全芯片<a class="headerlink" href="#id1" title="永久链接至标题"></a></h1>
+<ul class="simple">
+<li><p>请参考博通集成的官方文档。</p></li>
+<li><p>请联系博通集成对应的技术支持人员进行咨询。</p></li>
+</ul>
+</section>
+<section id="bkfil">
+<h1>BKFIL是否可以直接查看芯片是否开启安全<a class="headerlink" href="#bkfil" title="永久链接至标题"></a></h1>
+<p>BKFIL 不具备这个功能。</p>
+</section>
+<section id="id2">
+<h1>打开工具后，在串口下拉菜单中找不到对应串口<a class="headerlink" href="#id2" title="永久链接至标题"></a></h1>
+<ol class="arabic simple">
+<li><p>检查串口是否正确连接</p></li>
+<li><p>检查串口驱动是否正确安装</p></li>
+</ol>
+</section>
+<section id="get-bus-fail">
+<h1>烧录过程中，出现‘Get bus fail’ 错误<a class="headerlink" href="#get-bus-fail" title="永久链接至标题"></a></h1>
+<ol class="arabic simple">
+<li><p>检查串口是否选择正确</p></li>
+<li><p>芯片是否成功重启</p></li>
+</ol>
+</section>
+<section id="windows-7-kernel32">
+<h1>在 Windows 7 环境中出现 KERNEL32 错误<a class="headerlink" href="#windows-7-kernel32" title="永久链接至标题"></a></h1>
+<p>当在 Windows 7 环境中遇到以下报错时，请安装补丁 KB2533623 进行修复。</p>
+<figure class="align-center">
+<a class="reference internal image-reference" href="../../_images/kernel32_err.png"><img alt="../../_images/kernel32_err.png" src="../../_images/kernel32_err.png" style="width: 80%;" /></a>
+</figure>
+</section>
+<section id="linux-cli">
+<h1>Linux 系统下运行 CLI 提示权限不足<a class="headerlink" href="#linux-cli" title="永久链接至标题"></a></h1>
+<p>请使用 <code class="docutils literal notranslate"><span class="pre">chmod</span></code> 指令为可执行文件添加执行权限：</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chmod<span class="w"> </span>+x<span class="w"> </span>&lt;CLI<span class="w"> </span>可执行文件的绝对路径&gt;
+</pre></div>
+</div>
+</section>
+<section id="linux-gui">
+<h1>Linux 系统下运行 GUI 提示权限不足<a class="headerlink" href="#linux-gui" title="永久链接至标题"></a></h1>
+<p>请使用 <code class="docutils literal notranslate"><span class="pre">chmod</span></code> 指令为 GUI 可执行文件添加执行权限：</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chmod<span class="w"> </span>+x<span class="w"> </span>&lt;GUI<span class="w"> </span>可执行文件的绝对路径&gt;
+</pre></div>
+</div>
+</section>
+<section id="linux">
+<h1>Linux 系统下查找不到串口，或串口权限不足<a class="headerlink" href="#linux" title="永久链接至标题"></a></h1>
+<ol class="arabic simple">
+<li><p>请检查串口驱动是否正确安装。</p></li>
+<li><p>使用 <code class="docutils literal notranslate"><span class="pre">chmod</span></code> 指令修改串口设备的权限。</p></li>
+</ol>
+</section>
+<section id="macos-bk-loader-command-not-found">
+<h1>macOS 终端执行 bk_loader 提示 command not found<a class="headerlink" href="#macos-bk-loader-command-not-found" title="永久链接至标题"></a></h1>
+<p>通常是当前终端窗口的 <code class="docutils literal notranslate"><span class="pre">PATH</span></code> 还未刷新所致，请按以下步骤排查：</p>
+<ol class="arabic simple">
+<li><p>关掉当前终端窗口重新打开，再次执行 <code class="docutils literal notranslate"><span class="pre">bk_loader</span> <span class="pre">--help</span></code>。</p></li>
+<li><p>若仍提示 <code class="docutils literal notranslate"><span class="pre">command</span> <span class="pre">not</span> <span class="pre">found</span></code>，确认 <code class="docutils literal notranslate"><span class="pre">/usr/local/bin/bk_loader</span></code> 软链接是否存在，并确认 <code class="docutils literal notranslate"><span class="pre">PATH</span></code> 中包含 <code class="docutils literal notranslate"><span class="pre">/usr/local/bin</span></code>。</p></li>
+</ol>
+</section>
+<section id="macos-bk-loader-write-permission-denied-operation-not-permitted">
+<h1>macOS 上执行 bk_loader 出现 write permission denied / Operation not permitted<a class="headerlink" href="#macos-bk-loader-write-permission-denied-operation-not-permitted" title="永久链接至标题"></a></h1>
+<p>需要给所用终端开启「完全的磁盘访问权限」：</p>
+<ol class="arabic simple">
+<li><p>打开 <strong>System Settings → Privacy &amp; Security → Full Disk Access</strong>。</p></li>
+<li><p>点击 <code class="docutils literal notranslate"><span class="pre">+</span></code>，将正在使用的终端 app（Terminal / iTerm2 / VSCode 等）加入并打开开关。</p></li>
+<li><p>关掉终端窗口重新打开，再次执行 <code class="docutils literal notranslate"><span class="pre">bk_loader</span></code>。</p></li>
+</ol>
+</section>
+<section id="macos-bk-loader-cli">
+<h1>如何在 macOS 上卸载 bk_loader CLI<a class="headerlink" href="#macos-bk-loader-cli" title="永久链接至标题"></a></h1>
+<p>在终端中执行以下命令：</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>sudo<span class="w"> </span>rm<span class="w"> </span>-rf<span class="w"> </span>/usr/local/lib/bk_loader<span class="w"> </span>/usr/local/bin/bk_loader
+sudo<span class="w"> </span>pkgutil<span class="w"> </span>--forget<span class="w"> </span>com.beken.bk_loader
+</pre></div>
+</div>
+</section>
+<section id="intel-mac-2-mbps">
+<h1>Intel 架构 Mac 烧录波特率高于 2 Mbps 时失败<a class="headerlink" href="#intel-mac-2-mbps" title="永久链接至标题"></a></h1>
+<ul class="simple">
+<li><p>Intel 架构的 Mac 不支持高于 2 Mbps 的烧录波特率。</p></li>
+<li><p>Apple Silicon（ARM 架构）的 Mac 不受此问题影响。</p></li>
+</ul>
+<p>在 Intel Mac 上使用超过 2 Mbps 的烧录波特率时，会出现 <code class="docutils literal notranslate"><span class="pre">baudrate</span> <span class="pre">switch</span> <span class="pre">fail</span></code>
+报错（例如配置为 4 Mbps 时还会同时打印 <code class="docutils literal notranslate"><span class="pre">set</span> <span class="pre">baudrate</span> <span class="pre">4000000</span> <span class="pre">fail</span></code>），
+请将烧录波特率调整为 2 Mbps 或更低后再试。</p>
+</section>
+
+
+           </div>
+             <div class="articleComments">
+    <p style="text-align:center" id="doc-feedback"></p>
+    
+
+             </div>
+          </div>
+          <footer>
+  
+    <div class="rst-footer-buttons" role="navigation" aria-label="footer navigation">
+      
+        <a href="../../release_notes/release_notes.html" class="btn btn-neutral float-right" title="release notes" accesskey="n" rel="next">下一页 <span class="fa fa-arrow-circle-right"></span></a>
+      
+      
+        <a href="../faq.html" class="btn btn-neutral float-left" title="常见问题" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left"></span> 上一页</a>
+      
+    </div>
+  
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>
+        &copy; Copyright 2020 - 2026 博通集成电路（上海）股份有限公司。 更新时间: 2026-05-25 16:11:16 
+
+    </p>
+  </div> 
+
+</footer>
+
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

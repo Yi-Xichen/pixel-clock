@@ -1,0 +1,21 @@
+Beken Flash Image Loader
+==========================================
+
+:link_to_translation:`zh_CN:[中文]`
+
+This is the official documentation for Beken Flash Image Loader.
+
+.. toctree::
+    :hidden:
+
+    Introduction <intro/intro>
+	Download and Installation <download/download>
+    Quick Start <quick_start/quick_start>
+    Usage Examples <example/example>
+	Feature Introduction <features/features>
+    External Flash Configuration <flash_config/flash_config>
+    Factory Mode <factory/factory>
+    Frequently Asked Questions <faq/faq>
+    Release Notes <release_notes/release_notes>
+
+* :ref:`genindex`

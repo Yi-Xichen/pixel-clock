@@ -1,0 +1,9 @@
+工厂模式
+==============================
+
+:link_to_translation:`en:[English]`
+
+.. toctree::
+   :maxdepth: 1
+
+   工厂模式 <factory_guide/factory_guide>

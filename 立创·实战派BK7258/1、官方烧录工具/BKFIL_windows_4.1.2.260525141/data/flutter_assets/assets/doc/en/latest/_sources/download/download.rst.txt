@@ -1,0 +1,9 @@
+Download and Installation
+==============================
+
+:link_to_translation:`zh_CN:[中文]`
+
+.. toctree::
+   :maxdepth: 1
+
+   Download and Installation <download_guide/download_guide>

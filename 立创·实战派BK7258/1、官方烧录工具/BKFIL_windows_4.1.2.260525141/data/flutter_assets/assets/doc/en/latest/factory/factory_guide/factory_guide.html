@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+  <meta charset="utf-8" /><meta name="generator" content="Docutils 0.17.1: http://docutils.sourceforge.net/" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Overview &mdash; Beken Flash Image Loader Usage Guide  v4.1.2 documentation</title>
+      <link rel="stylesheet" href="../../_static/pygments.css" type="text/css" />
+      <link rel="stylesheet" href="../../_static/css/theme.css" type="text/css" />
+      <link rel="stylesheet" href="../../_static/css/custom.css" type="text/css" />
+      <link rel="stylesheet" href="../../_static/css/mixxx.css" type="text/css" />
+      <link rel="stylesheet" href="../../_static/css/widget-sidebar.css" type="text/css" />
+  <!--[if lt IE 9]>
+    <script src="../../_static/js/html5shiv.min.js"></script>
+  <![endif]-->
+  
+        <script data-url_root="../../" id="documentation_options" src="../../_static/documentation_options.js"></script>
+        <script src="../../_static/jquery.js"></script>
+        <script src="../../_static/underscore.js"></script>
+        <script src="../../_static/doctools.js"></script>
+        <script src="../../_static/js/custom.js"></script>
+        <script src="../../_static/js/widget-sidebar.js"></script>
+    <script src="../../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../../genindex.html" />
+    <link rel="search" title="Search" href="../../search.html" />
+    <link rel="next" title="Frequently Asked Questions" href="../../faq/faq.html" />
+    <link rel="prev" title="Factory Mode" href="../factory.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+            <a href="../../index.html" class="icon icon-home"> Beken Flash Image Loader Usage Guide 
+            <img src="../../_static/armino_logo.png" class="logo" alt="Logo"/>
+          </a>
+              <div class="version">
+                v4.1.2
+              </div>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../../intro/intro.html">Introduction</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../download/download.html">    Download and Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../quick_start/quick_start.html">Quick Start</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../example/example.html">Usage Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../features/features.html">    Feature Introduction</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../flash_config/flash_config.html">External Flash Configuration</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../factory.html">Factory Mode</a><ul class="current">
+<li class="toctree-l2 current"><a class="current reference internal" href="#">Overview</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#when-to-use">When to Use</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#main-capabilities">Main Capabilities</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#features-guide">Features Guide</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#multi-channel-parallel-programming">Multi-channel Parallel Programming</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#configuration-management">Configuration Management</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#basic-configuration">Basic Configuration</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#download-content-configuration">Download Content Configuration</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#real-time-monitoring">Real-time Monitoring</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#statistics">Statistics</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#password-protection">Password Protection</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#notes">Notes</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#quick-start">Quick Start</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#switching-to-factory-mode">Switching to Factory Mode</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#basic-configuration-steps">Basic Configuration Steps</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#first-programming-workflow">First Programming Workflow</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#common-questions">Common Questions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#usage-examples">Usage Examples</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#basic-configuration-examples">Basic Configuration Examples</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#configure-8-channel-parallel-programming">Configure 8-Channel Parallel Programming</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#download-content-configuration-examples">Download Content Configuration Examples</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#add-bin-file">Add Bin File</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#add-extended-data-mac-address">Add Extended Data (MAC Address)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#add-extended-data-device-name">Add Extended Data (Device Name)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#add-otp-efuse-file">Add OTP/eFuse File</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#rolling-code-function-examples">Rolling Code Function Examples</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#configure-rolling-code-extended-data">Configure Rolling Code Extended Data</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#programming-examples">Programming Examples</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#single-programming">Single Programming</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#batch-programming">Batch Programming</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#multi-channel-programming-via-cli">Multi-Channel Programming via CLI</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#advanced-feature-examples">Advanced Feature Examples</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#configure-programming-limit">Configure Programming Limit</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#configure-custom-baudrate">Configure Custom Baudrate</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#configuration-save-and-use">Configuration Save and Use</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#save-configuration">Save Configuration</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#common-usage-scenarios">Common Usage Scenarios</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#scenario-1-8-channel-parallel-programming-of-same-firmware">Scenario 1: 8-Channel Parallel Programming of Same Firmware</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#scenario-2-multi-channel-programming-with-different-mac-addresses">Scenario 2: Multi-Channel Programming with Different MAC Addresses</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#scenario-3-batch-programming-with-otp">Scenario 3: Batch Programming with OTP</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#id1">Notes</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../faq/faq.html">Frequently Asked Questions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../release_notes/release_notes.html">Release Notes</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../index.html">Beken Flash Image Loader Usage Guide </a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../index.html" class="icon icon-home"></a> &raquo;</li>
+          <li><a href="../factory.html">Factory Mode</a> &raquo;</li>
+      <li>Overview</li>
+<li class="wy-breadcrumbs-aside">
+</li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <p><a class="reference external" href="../../../../zh_CN/latest/factory/factory_guide/factory_guide.html">[中文]</a></p>
+<section id="overview">
+<span id="overview-section"></span><h1>Overview<a class="headerlink" href="#overview" title="Permalink to this headline"></a></h1>
+<p>Factory mode is designed for production-line batch programming, with multi-channel parallel programming, unified configuration management, and real-time monitoring.</p>
+<section id="when-to-use">
+<h2>When to Use<a class="headerlink" href="#when-to-use" title="Permalink to this headline"></a></h2>
+<ul class="simple">
+<li><p>Production-line batch programming</p></li>
+<li><p>Multi-device parallel programming</p></li>
+<li><p>Fixed configuration that needs to be reused</p></li>
+<li><p>Need to track success/failure counts and success rate</p></li>
+</ul>
+</section>
+<section id="main-capabilities">
+<h2>Main Capabilities<a class="headerlink" href="#main-capabilities" title="Permalink to this headline"></a></h2>
+<ul class="simple">
+<li><p><strong>Multi-channel parallel programming</strong>: Configurable channel count; each channel runs independently</p></li>
+<li><p><strong>Real-time monitoring</strong>: Status and elapsed time per channel</p></li>
+<li><p><strong>Statistics</strong>: Total, success, failure counts and success rate</p></li>
+</ul>
+</section>
+</section>
+<section id="features-guide">
+<span id="guide-section"></span><h1>Features Guide<a class="headerlink" href="#features-guide" title="Permalink to this headline"></a></h1>
+<p>Factory mode is designed for production-line batch programming, supporting multi-channel parallel programming and configuration management. The following describes its features and configuration.</p>
+</section>
+<section id="multi-channel-parallel-programming">
+<h1>Multi-channel Parallel Programming<a class="headerlink" href="#multi-channel-parallel-programming" title="Permalink to this headline"></a></h1>
+<p>Factory mode supports parallel programming of the same firmware to multiple serial port devices, with each channel executing independently without interference.</p>
+<ul class="simple">
+<li><p><strong>Default Channel Count</strong>: 8 channels</p></li>
+<li><p><strong>Configurable Channel Count</strong>: Set device count in configuration as needed</p></li>
+<li><p><strong>Port Configuration</strong>: Configure a serial port for each channel (e.g., COM1, COM2, etc.)</p></li>
+<li><p><strong>Independent Execution</strong>: Each channel runs in its own thread without affecting others</p></li>
+<li><p><strong>Real-time Status</strong>: Programming status per channel (standby, running, success, failure)</p></li>
+</ul>
+</section>
+<section id="configuration-management">
+<h1>Configuration Management<a class="headerlink" href="#configuration-management" title="Permalink to this headline"></a></h1>
+<p>Factory mode configuration is divided into the following sections:</p>
+<section id="basic-configuration">
+<h2>Basic Configuration<a class="headerlink" href="#basic-configuration" title="Permalink to this headline"></a></h2>
+<ul class="simple">
+<li><p><strong>Chip Model</strong>: Select target chip model; auto-detection is supported</p></li>
+<li><p><strong>Download Baudrate</strong>: Communication baudrate during programming (default 2000000)</p></li>
+<li><p><strong>APP Reset Baudrate</strong>: Baudrate when APP is running (default 115200)</p></li>
+<li><p><strong>RTS Reset</strong>: Whether to use RTS signal for reset</p></li>
+<li><p><strong>Restart After Flash</strong>: Whether to automatically restart device after programming</p></li>
+<li><p><strong>Erase Option</strong>:
+- Full Erase: Erase entire flash before programming
+- Erase Based on Bin File Size: Only erase areas to be programmed
+- No Erase: Do not erase flash before programming</p></li>
+<li><p><strong>Device Count</strong>: Number of devices to program (default 8)</p></li>
+<li><p><strong>Port Configuration</strong>: Configure serial port for each channel</p></li>
+<li><p><strong>Flash Limit</strong>: Programming count limit</p></li>
+</ul>
+</section>
+<section id="download-content-configuration">
+<h2>Download Content Configuration<a class="headerlink" href="#download-content-configuration" title="Permalink to this headline"></a></h2>
+<ul class="simple">
+<li><p><strong>Bin File</strong>: Add bin file to be programmed</p></li>
+<li><p><strong>Extended Data</strong>: Add extended data (e.g., MAC address, device name)
+- Supports rolling code; value increments per channel</p></li>
+<li><p><strong>OTP/eFuse</strong>: Add OTP or eFuse configuration file</p></li>
+</ul>
+</section>
+</section>
+<section id="real-time-monitoring">
+<h1>Real-time Monitoring<a class="headerlink" href="#real-time-monitoring" title="Permalink to this headline"></a></h1>
+<p>Factory mode provides real-time monitoring per channel:</p>
+<ul class="simple">
+<li><p><strong>Channel Status</strong>: Standby, running, success, failure</p></li>
+<li><p><strong>Programming Phase</strong>: Current phase (e.g., connecting device, erasing flash, programming bin)</p></li>
+<li><p><strong>Port Information</strong>: Serial port name for the channel</p></li>
+<li><p><strong>Elapsed Time</strong>: Programming elapsed time for the channel</p></li>
+</ul>
+</section>
+<section id="statistics">
+<h1>Statistics<a class="headerlink" href="#statistics" title="Permalink to this headline"></a></h1>
+<p>Factory mode automatically counts programming results:</p>
+<ul class="simple">
+<li><p><strong>Total Count</strong>: Total number of programmed devices</p></li>
+<li><p><strong>Success Count</strong>: Number of successful programming</p></li>
+<li><p><strong>Failure Count</strong>: Number of failed programming</p></li>
+<li><p><strong>Success Rate</strong>: Percentage of successful programming</p></li>
+</ul>
+</section>
+<section id="password-protection">
+<h1>Password Protection<a class="headerlink" href="#password-protection" title="Permalink to this headline"></a></h1>
+<p>Access to the factory mode configuration page requires password verification to prevent accidental changes:</p>
+<ul class="simple">
+<li><p><strong>Password Setup</strong>: Set factory mode password on first use</p></li>
+<li><p><strong>Password Verification</strong>: Enter password when opening the configuration page</p></li>
+</ul>
+</section>
+<section id="notes">
+<h1>Notes<a class="headerlink" href="#notes" title="Permalink to this headline"></a></h1>
+<ul class="simple">
+<li><p>Factory mode configuration requires password verification; keep the password secure</p></li>
+<li><p>Port configuration must match actual hardware connections</p></li>
+<li><p>For multi-channel parallel programming, ensure serial connections are correct for each channel</p></li>
+<li><p>Verify configuration in a test environment before using in production</p></li>
+</ul>
+</section>
+<section id="quick-start">
+<span id="quick-start-section"></span><h1>Quick Start<a class="headerlink" href="#quick-start" title="Permalink to this headline"></a></h1>
+<p>This document helps you quickly understand factory mode and complete your first configuration and programming.</p>
+</section>
+<section id="switching-to-factory-mode">
+<h1>Switching to Factory Mode<a class="headerlink" href="#switching-to-factory-mode" title="Permalink to this headline"></a></h1>
+<ol class="arabic simple">
+<li><p>Open the BKFIL application</p></li>
+<li><p>Find the mode selection (e.g., at startup) or mode switch in the upper right</p></li>
+<li><p>Switch to “Factory Mode”</p></li>
+</ol>
+<figure class="align-center" id="id2">
+<a class="reference internal image-reference" href="../../_images/factory_mode_select.png"><img alt="../../_images/factory_mode_select.png" src="../../_images/factory_mode_select.png" style="width: 60%;" /></a>
+<figcaption>
+<p><span class="caption-text">Mode selection / Switch to Factory Mode</span><a class="headerlink" href="#id2" title="Permalink to this image"></a></p>
+</figcaption>
+</figure>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>When switching to factory mode for the first time, you will be prompted to set a factory mode password. Keep the password secure; the configuration page requires password verification.</p>
+</div>
+</section>
+<section id="basic-configuration-steps">
+<h1>Basic Configuration Steps<a class="headerlink" href="#basic-configuration-steps" title="Permalink to this headline"></a></h1>
+<p>First-time use of factory mode requires basic configuration:</p>
+<ol class="arabic simple">
+<li><p><strong>Enter Configuration Page</strong>
+- After switching to factory mode, click the “Config” tab
+- Enter the factory mode password (set the password first if this is your first use)</p></li>
+</ol>
+<figure class="align-center" id="id3">
+<a class="reference internal image-reference" href="../../_images/factory_config_page.png"><img alt="../../_images/factory_config_page.png" src="../../_images/factory_config_page.png" style="width: 80%;" /></a>
+<figcaption>
+<p><span class="caption-text">Factory config page (basic config and download content)</span><a class="headerlink" href="#id3" title="Permalink to this image"></a></p>
+</figcaption>
+</figure>
+<ol class="arabic simple" start="2">
+<li><p><strong>Basic Configuration</strong>
+- <strong>Chip Model</strong>: Select target chip model or “Auto Detect”
+- <strong>Download Baudrate</strong>: Set programming baudrate (default 2000000)
+- <strong>APP Reset Baudrate</strong>: Set baudrate when APP is running (default 115200)
+- <strong>Device Count</strong>: Set number of devices to program (default 8)</p></li>
+<li><p><strong>Port Configuration</strong>
+- Click the “Port Configuration” button
+- Configure the serial port for each channel (e.g., COM1, COM2, etc.)
+- Ensure port configuration matches actual hardware connections</p></li>
+</ol>
+<figure class="align-center" id="id4">
+<a class="reference internal image-reference" href="../../_images/factory_port_config.png"><img alt="../../_images/factory_port_config.png" src="../../_images/factory_port_config.png" style="width: 70%;" /></a>
+<figcaption>
+<p><span class="caption-text">Port configuration dialog</span><a class="headerlink" href="#id4" title="Permalink to this image"></a></p>
+</figcaption>
+</figure>
+<ol class="arabic simple" start="4">
+<li><p><strong>Download Content Configuration</strong>
+- Click the “Add” button to add content to be programmed
+- You can add: Bin File (select bin to program), Extended Data (e.g., MAC address, device name), OTP/eFuse (add OTP or eFuse configuration file)</p></li>
+</ol>
+<figure class="align-center" id="id5">
+<a class="reference internal image-reference" href="../../_images/factory_download_content.png"><img alt="../../_images/factory_download_content.png" src="../../_images/factory_download_content.png" style="width: 80%;" /></a>
+<figcaption>
+<p><span class="caption-text">Download content (Add BIN / Extended data / OTP eFuse)</span><a class="headerlink" href="#id5" title="Permalink to this image"></a></p>
+</figcaption>
+</figure>
+<ol class="arabic simple" start="5">
+<li><p><strong>Save Configuration</strong>
+- After configuration, click the “Save” button</p></li>
+</ol>
+</section>
+<section id="first-programming-workflow">
+<h1>First Programming Workflow<a class="headerlink" href="#first-programming-workflow" title="Permalink to this headline"></a></h1>
+<p>After configuration is complete, you can start your first programming:</p>
+<ol class="arabic simple">
+<li><p><strong>Switch to Programming Page</strong>
+- Click the “Flash” tab
+- View status of all channels (default: “Standby”)</p></li>
+</ol>
+<figure class="align-center" id="id6">
+<a class="reference internal image-reference" href="../../_images/factory_flash_page.png"><img alt="../../_images/factory_flash_page.png" src="../../_images/factory_flash_page.png" style="width: 80%;" /></a>
+<figcaption>
+<p><span class="caption-text">Factory flash page (channel cards, Start Flash, statistics)</span><a class="headerlink" href="#id6" title="Permalink to this image"></a></p>
+</figcaption>
+</figure>
+<ol class="arabic simple" start="2">
+<li><p><strong>Check Configuration</strong>
+- Confirm port configuration is correct
+- Confirm download content is configured
+- Confirm devices are connected to the correct serial ports</p></li>
+<li><p><strong>Start Programming</strong>
+- Click the “Start Flash” button
+- The system sends programming commands to all configured channels at once
+- Each channel shows real-time status and progress</p></li>
+<li><p><strong>Monitor Programming</strong>
+- Observe status changes per channel
+- View progress and elapsed time
+- Note any channel errors</p></li>
+<li><p><strong>View Results</strong>
+- After programming completes, view statistics
+- View success count, failure count, and success rate</p></li>
+</ol>
+<figure class="align-center" id="id7">
+<a class="reference internal image-reference" href="../../_images/factory_flash_result.png"><img alt="../../_images/factory_flash_result.png" src="../../_images/factory_flash_result.png" style="width: 80%;" /></a>
+<figcaption>
+<p><span class="caption-text">Programming result and statistics</span><a class="headerlink" href="#id7" title="Permalink to this image"></a></p>
+</figcaption>
+</figure>
+</section>
+<section id="common-questions">
+<h1>Common Questions<a class="headerlink" href="#common-questions" title="Permalink to this headline"></a></h1>
+<p><strong>Q: Can I change the channel count?</strong>
+A: Yes, change “Device Count” in basic configuration.</p>
+<p><strong>Q: What if port configuration is wrong?</strong>
+A: Re-enter the configuration page, update port configuration, and save.</p>
+</section>
+<section id="usage-examples">
+<span id="example-section"></span><h1>Usage Examples<a class="headerlink" href="#usage-examples" title="Permalink to this headline"></a></h1>
+<p>This document provides usage examples for factory mode to help you use it for batch programming.</p>
+</section>
+<section id="basic-configuration-examples">
+<h1>Basic Configuration Examples<a class="headerlink" href="#basic-configuration-examples" title="Permalink to this headline"></a></h1>
+<section id="configure-8-channel-parallel-programming">
+<h2>Configure 8-Channel Parallel Programming<a class="headerlink" href="#configure-8-channel-parallel-programming" title="Permalink to this headline"></a></h2>
+<ol class="arabic simple">
+<li><p><strong>Enter Configuration Page</strong>
+- Switch to factory mode
+- Click the “Config” tab
+- Enter password to access the configuration page</p></li>
+<li><p><strong>Basic Configuration</strong>
+- Chip Model: BK7258 (or select Auto Detect)
+- Download Baudrate: 2000000
+- APP Reset Baudrate: 115200
+- Device Count: 8
+- Erase Option: Erase based on bin file size
+- Restart After Flash: Enabled</p></li>
+<li><p><strong>Port Configuration</strong>
+- Click the “Port Configuration” button
+- Configure serial ports for 8 channels: Channel 1: COM1, Channel 2: COM2, … Channel 8: COM8</p></li>
+<li><p><strong>Save Configuration</strong>
+- Click the “Save” button to save configuration</p></li>
+</ol>
+</section>
+</section>
+<section id="download-content-configuration-examples">
+<h1>Download Content Configuration Examples<a class="headerlink" href="#download-content-configuration-examples" title="Permalink to this headline"></a></h1>
+<section id="add-bin-file">
+<h2>Add Bin File<a class="headerlink" href="#add-bin-file" title="Permalink to this headline"></a></h2>
+<ol class="arabic simple">
+<li><p>In the “Download Content” section of the configuration page, click the “Add” button</p></li>
+<li><p>Select “Bin File”</p></li>
+<li><p>Select the path of the bin file to be programmed</p></li>
+<li><p>Confirm addition</p></li>
+</ol>
+</section>
+<section id="add-extended-data-mac-address">
+<h2>Add Extended Data (MAC Address)<a class="headerlink" href="#add-extended-data-mac-address" title="Permalink to this headline"></a></h2>
+<ol class="arabic simple">
+<li><p>In the “Download Content” section, click the “Add” button</p></li>
+<li><p>Select “Extended Data”</p></li>
+<li><p>Fill in extended data information:
+- <strong>Name</strong>: device_mac
+- <strong>Type</strong>: hex(little endian)
+- <strong>Data Value</strong>: feda10
+- <strong>Download Address</strong>: 0x1000</p></li>
+<li><p>Confirm addition</p></li>
+</ol>
+</section>
+<section id="add-extended-data-device-name">
+<h2>Add Extended Data (Device Name)<a class="headerlink" href="#add-extended-data-device-name" title="Permalink to this headline"></a></h2>
+<ol class="arabic simple">
+<li><p>In the “Download Content” section, click the “Add” button</p></li>
+<li><p>Select “Extended Data”</p></li>
+<li><p>Fill in extended data information:
+- <strong>Name</strong>: device_name
+- <strong>Type</strong>: string(big endian)
+- <strong>Data Value</strong>: example
+- <strong>Download Address</strong>: 0x2000</p></li>
+<li><p>Confirm addition</p></li>
+</ol>
+</section>
+<section id="add-otp-efuse-file">
+<h2>Add OTP/eFuse File<a class="headerlink" href="#add-otp-efuse-file" title="Permalink to this headline"></a></h2>
+<ol class="arabic simple">
+<li><p>In the “Download Content” section, click the “Add” button</p></li>
+<li><p>Select “OTP/eFuse”</p></li>
+<li><p>Select the OTP or eFuse configuration file (JSON format)</p></li>
+<li><p>Confirm addition</p></li>
+</ol>
+</section>
+</section>
+<section id="rolling-code-function-examples">
+<h1>Rolling Code Function Examples<a class="headerlink" href="#rolling-code-function-examples" title="Permalink to this headline"></a></h1>
+<p>Rolling code allows extended data to automatically increment per channel, suitable for scenarios that require unique identifiers per device.</p>
+<section id="configure-rolling-code-extended-data">
+<h2>Configure Rolling Code Extended Data<a class="headerlink" href="#configure-rolling-code-extended-data" title="Permalink to this headline"></a></h2>
+<ol class="arabic simple">
+<li><p>When adding extended data, enable the “Rolling Code” option</p></li>
+<li><p>Set rolling code step (e.g., 1)</p></li>
+<li><p>Set baseline value (e.g., 1000)</p></li>
+<li><p>Save configuration</p></li>
+</ol>
+<p>Rolling code example:
+- Channel 1 uses baseline: 1000
+- Channel 2 uses baseline + step: 1001
+- Channel 3 uses baseline + 2*step: 1002
+- And so on…</p>
+</section>
+</section>
+<section id="programming-examples">
+<h1>Programming Examples<a class="headerlink" href="#programming-examples" title="Permalink to this headline"></a></h1>
+<section id="single-programming">
+<h2>Single Programming<a class="headerlink" href="#single-programming" title="Permalink to this headline"></a></h2>
+<ol class="arabic simple">
+<li><p>After configuration, switch to the “Flash” tab</p></li>
+<li><p>Check that all channels show “Standby”</p></li>
+<li><p>Confirm devices are connected to the correct serial ports</p></li>
+<li><p>Click the “Start Flash” button</p></li>
+<li><p>Observe programming progress per channel</p></li>
+<li><p>Wait for programming to complete</p></li>
+<li><p>View statistics (success count, failure count, success rate)</p></li>
+</ol>
+</section>
+<section id="batch-programming">
+<h2>Batch Programming<a class="headerlink" href="#batch-programming" title="Permalink to this headline"></a></h2>
+<p>Batch programming follows the same process as single programming, with these differences:</p>
+<ul class="simple">
+<li><p>Multiple channels are configured (e.g., 8 channels)</p></li>
+<li><p>The system sends programming commands to all channels at once</p></li>
+<li><p>Each channel runs independently</p></li>
+<li><p>You can view the status of each channel in real time</p></li>
+</ul>
+</section>
+<section id="multi-channel-programming-via-cli">
+<h2>Multi-Channel Programming via CLI<a class="headerlink" href="#multi-channel-programming-via-cli" title="Permalink to this headline"></a></h2>
+<p>Besides the GUI, you can use the CLI command <code class="docutils literal notranslate"><span class="pre">batch_download</span></code> for multi-channel parallel programming, matching factory mode behavior.</p>
+<p><strong>1. Multi-channel programming with the same firmware</strong></p>
+<p>Program the same bin to multiple ports (e.g., COM1, COM2, COM3, baudrate 1500000, reboot after download):</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>.<span class="se">\\</span>bk_loader.exe<span class="w"> </span>batch_download<span class="w"> </span>-p<span class="w"> </span>COM1,COM2,COM3<span class="w"> </span>-b<span class="w"> </span><span class="m">1500000</span><span class="w"> </span><span class="sb">``</span>--reset_baudrate<span class="sb">``</span><span class="w"> </span><span class="m">115200</span><span class="w"> </span>-i<span class="w"> </span>D:/firmware.bin<span class="w"> </span><span class="sb">``</span>--reboot<span class="sb">``</span>
+</pre></div>
+</div>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">.\\bk_loader.exe</span></code>: CLI tool path (Windows; on Linux/macOS use <code class="docutils literal notranslate"><span class="pre">bk_loader</span> <span class="pre">batch_download</span></code>)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">batch_download</span></code>: Multi-channel programming subcommand</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">-p</span></code>: Comma-separated port list</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">-b</span></code>: Programming baudrate</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">--reset_baudrate</span></code>: APP reset baudrate</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">-i</span></code>: Bin file path</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">--reboot</span></code>: Reboot device after programming</p></li>
+</ul>
+<p><strong>2. Multi-channel programming with extended data (rolling code)</strong></p>
+<p>To write different extended data per channel, use <code class="docutils literal notranslate"><span class="pre">--expand_data_batch</span></code> with format <code class="docutils literal notranslate"><span class="pre">name&#64;type&#64;addr&#64;value</span></code>; add <code class="docutils literal notranslate"><span class="pre">&#64;step</span></code> for per-channel increment (rolling). Example: MAC address (hex little-endian, type 0) at 0x1000, baseline feda10, step 1:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>.<span class="se">\\</span>bk_loader.exe<span class="w"> </span>batch_download<span class="w"> </span>-p<span class="w"> </span>COM1,COM2,COM3<span class="w"> </span>-b<span class="w"> </span><span class="m">1500000</span><span class="w"> </span><span class="sb">``</span>--reset_baudrate<span class="sb">``</span><span class="w"> </span><span class="m">115200</span><span class="w"> </span>-i<span class="w"> </span>D:/firmware.bin<span class="w"> </span><span class="sb">``</span>--expand_data_batch<span class="sb">``</span><span class="w"> </span>device_mac@0@0x1000@feda10@1<span class="w"> </span><span class="sb">``</span>--reboot<span class="sb">``</span>
+</pre></div>
+</div>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">--expand_data_batch</span></code>: Extended data; multiple items comma-separated; each item is <code class="docutils literal notranslate"><span class="pre">name&#64;type&#64;addr&#64;value</span></code> or <code class="docutils literal notranslate"><span class="pre">name&#64;type&#64;addr&#64;value&#64;step</span></code> (<code class="docutils literal notranslate"><span class="pre">step</span></code> = increment per channel)</p></li>
+</ul>
+<p><strong>3. Multi-channel programming with OTP/eFuse</strong></p>
+<p>OTP and eFuse are specified via a JSON config file using <code class="docutils literal notranslate"><span class="pre">--safe_json</span></code>:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>.<span class="se">\\</span>bk_loader.exe<span class="w"> </span>batch_download<span class="w"> </span>-p<span class="w"> </span>COM1,COM2,COM3<span class="w"> </span>-b<span class="w"> </span><span class="m">1500000</span><span class="w"> </span><span class="sb">``</span>--reset_baudrate<span class="sb">``</span><span class="w"> </span><span class="m">115200</span><span class="w"> </span>-i<span class="w"> </span>D:/firmware.bin<span class="w"> </span><span class="sb">``</span>--safe_json<span class="sb">``</span><span class="w"> </span>D:/safe.json<span class="w"> </span><span class="sb">``</span>--reboot<span class="sb">``</span>
+</pre></div>
+</div>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">--safe_json</span></code>: Path to JSON file for OTP/eFuse (and other safe) configuration</p></li>
+</ul>
+<p><strong>Common options</strong></p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">-e</span></code> / <code class="docutils literal notranslate"><span class="pre">--erase</span></code>: Erase mode: <code class="docutils literal notranslate"><span class="pre">none</span></code> (no erase), <code class="docutils literal notranslate"><span class="pre">all</span></code> (full chip), <code class="docutils literal notranslate"><span class="pre">bin</span></code> (erase by bin regions, default)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">--chipname</span></code>: Chip model (e.g., BK7258); if omitted, detected from device</p></li>
+</ul>
+</section>
+</section>
+<section id="advanced-feature-examples">
+<h1>Advanced Feature Examples<a class="headerlink" href="#advanced-feature-examples" title="Permalink to this headline"></a></h1>
+<section id="configure-programming-limit">
+<h2>Configure Programming Limit<a class="headerlink" href="#configure-programming-limit" title="Permalink to this headline"></a></h2>
+<ol class="arabic simple">
+<li><p>In basic configuration, enable “Flash Limit”</p></li>
+<li><p>Set the limit count (e.g., 100)</p></li>
+<li><p>Save configuration</p></li>
+</ol>
+<p>After enabling, the system stops programming when the specified count is reached.</p>
+</section>
+<section id="configure-custom-baudrate">
+<h2>Configure Custom Baudrate<a class="headerlink" href="#configure-custom-baudrate" title="Permalink to this headline"></a></h2>
+<ol class="arabic simple">
+<li><p>In basic configuration, you can add custom download baudrates</p></li>
+<li><p>Add custom APP reset baudrates</p></li>
+<li><p>Save configuration</p></li>
+</ol>
+<p>Custom baudrates are merged with the default baudrate list for display.</p>
+</section>
+</section>
+<section id="configuration-save-and-use">
+<h1>Configuration Save and Use<a class="headerlink" href="#configuration-save-and-use" title="Permalink to this headline"></a></h1>
+<section id="save-configuration">
+<h2>Save Configuration<a class="headerlink" href="#save-configuration" title="Permalink to this headline"></a></h2>
+<p>After completing configuration on the configuration page, click the “Save” button; configuration is written to the local default path. It is loaded automatically the next time you enter factory mode.</p>
+<p>To use the same configuration on another computer or location, copy the saved configuration file to the target path (on this machine, the factory config file under the application config directory).</p>
+</section>
+</section>
+<section id="common-usage-scenarios">
+<h1>Common Usage Scenarios<a class="headerlink" href="#common-usage-scenarios" title="Permalink to this headline"></a></h1>
+<section id="scenario-1-8-channel-parallel-programming-of-same-firmware">
+<h2>Scenario 1: 8-Channel Parallel Programming of Same Firmware<a class="headerlink" href="#scenario-1-8-channel-parallel-programming-of-same-firmware" title="Permalink to this headline"></a></h2>
+<ul class="simple">
+<li><p>Configure 8 channels</p></li>
+<li><p>Add one bin file</p></li>
+<li><p>All channels program the same firmware</p></li>
+<li><p>Suitable for standard product mass production</p></li>
+</ul>
+</section>
+<section id="scenario-2-multi-channel-programming-with-different-mac-addresses">
+<h2>Scenario 2: Multi-Channel Programming with Different MAC Addresses<a class="headerlink" href="#scenario-2-multi-channel-programming-with-different-mac-addresses" title="Permalink to this headline"></a></h2>
+<ul class="simple">
+<li><p>Configure multiple channels</p></li>
+<li><p>Add bin file</p></li>
+<li><p>Add MAC address extended data and enable rolling code</p></li>
+<li><p>Each channel is assigned a different MAC address automatically</p></li>
+</ul>
+</section>
+<section id="scenario-3-batch-programming-with-otp">
+<h2>Scenario 3: Batch Programming with OTP<a class="headerlink" href="#scenario-3-batch-programming-with-otp" title="Permalink to this headline"></a></h2>
+<ul class="simple">
+<li><p>Configure multiple channels</p></li>
+<li><p>Add bin file</p></li>
+<li><p>Add OTP configuration file</p></li>
+<li><p>All channels program bin and OTP simultaneously</p></li>
+</ul>
+</section>
+</section>
+<section id="id1">
+<h1>Notes<a class="headerlink" href="#id1" title="Permalink to this headline"></a></h1>
+<ul class="simple">
+<li><p>Ensure port configuration matches actual hardware connections</p></li>
+<li><p>For multi-channel parallel programming, ensure serial connections are correct for each channel</p></li>
+<li><p>Rolling code applies only to extended data, not bin files</p></li>
+<li><p>Verify configuration in a test environment before using in production</p></li>
+</ul>
+</section>
+
+
+           </div>
+             <div class="articleComments">
+    <p style="text-align:center" id="doc-feedback"></p>
+    
+
+             </div>
+          </div>
+          <footer>
+  
+    <div class="rst-footer-buttons" role="navigation" aria-label="footer navigation">
+      
+        <a href="../../faq/faq.html" class="btn btn-neutral float-right" title="Frequently Asked Questions" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right"></span></a>
+      
+      
+        <a href="../factory.html" class="btn btn-neutral float-left" title="Factory Mode" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left"></span> Previous</a>
+      
+    </div>
+  
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>
+        &copy; Copyright 2020 - 2026 Beken Corporation. Last updated: 2026-05-25 16:11:22 
+
+    </p>
+  </div> 
+
+</footer>
+
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

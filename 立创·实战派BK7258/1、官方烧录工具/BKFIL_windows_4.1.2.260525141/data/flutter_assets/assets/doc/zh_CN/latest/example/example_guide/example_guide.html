@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="zh-CN" >
+<head>
+  <meta charset="utf-8" /><meta name="generator" content="Docutils 0.17.1: http://docutils.sourceforge.net/" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>烧录all-app.bin &mdash; Beken Flash Image Loader 使用文档  v4.1.2 文档</title>
+      <link rel="stylesheet" href="../../_static/pygments.css" type="text/css" />
+      <link rel="stylesheet" href="../../_static/css/theme.css" type="text/css" />
+      <link rel="stylesheet" href="../../_static/css/custom.css" type="text/css" />
+      <link rel="stylesheet" href="../../_static/css/mixxx.css" type="text/css" />
+      <link rel="stylesheet" href="../../_static/css/widget-sidebar.css" type="text/css" />
+  <!--[if lt IE 9]>
+    <script src="../../_static/js/html5shiv.min.js"></script>
+  <![endif]-->
+  
+        <script data-url_root="../../" id="documentation_options" src="../../_static/documentation_options.js"></script>
+        <script src="../../_static/jquery.js"></script>
+        <script src="../../_static/underscore.js"></script>
+        <script src="../../_static/doctools.js"></script>
+        <script src="../../_static/js/custom.js"></script>
+        <script src="../../_static/translations.js"></script>
+        <script src="../../_static/js/widget-sidebar.js"></script>
+    <script src="../../_static/js/theme.js"></script>
+    <link rel="index" title="索引" href="../../genindex.html" />
+    <link rel="search" title="搜索" href="../../search.html" />
+    <link rel="next" title="App 使用文档" href="../../features/features.html" />
+    <link rel="prev" title="使用示例" href="../example.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+            <a href="../../index.html" class="icon icon-home"> Beken Flash Image Loader 使用文档 
+            <img src="../../_static/armino_logo.png" class="logo" alt="Logo"/>
+          </a>
+              <div class="version">
+                v4.1.2
+              </div>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../search.html" method="get">
+    <input type="text" name="q" placeholder="在文档中搜索" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../../intro/intro.html">简介</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../download/download.html">    下载安装</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../quick_start/quick_start.html">快速开始</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../example.html">使用示例</a><ul class="current">
+<li class="toctree-l2 current"><a class="current reference internal" href="#">烧录all-app.bin</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#json-bin">通过 JSON 指定待烧录 bin 文件</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#all-app-bin8k-flash0x1000">将all-app.bin的前8K数据，烧录到flash的0x1000地址</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#bootloader-ota-bin">烧录bootloader-ota.bin</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#all-app-outter-flash-bin">烧录all-app-outter-flash.bin</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id1">烧录设备名称</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#mac">烧录设备mac地址</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id2">烧录拓展数据</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#otp-efuse">烧录OTP/eFuse</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#flash">将flash数据全部擦除</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id3">擦除flash指定区域数据</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id4">读取 OTP/eFuse</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id5">读取flash全部数据</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id6">读取flash指定区域</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../features/features.html">功能介绍</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../flash_config/flash_config.html">外置Flash配置</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../factory/factory.html">工厂模式</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../faq/faq.html">常见问题</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../release_notes/release_notes.html">发布日志</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../index.html">Beken Flash Image Loader 使用文档 </a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../index.html" class="icon icon-home"></a> &raquo;</li>
+          <li><a href="../example.html">使用示例</a> &raquo;</li>
+      <li>烧录all-app.bin</li>
+<li class="wy-breadcrumbs-aside">
+</li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <p>提供了两种实现方式：GUI和CLI。</p>
+<p>术语解释：<a class="reference internal" href="../../features/features_guide/features_guide.html#introduction"><span class="std std-ref">术语解释</span></a></p>
+<section id="all-app-bin">
+<h1>烧录all-app.bin<a class="headerlink" href="#all-app-bin" title="永久链接至标题"></a></h1>
+<ol class="arabic simple">
+<li><dl class="simple">
+<dt>使用CLI</dt><dd><p>.\bk_loader.exe download -p COM11 -b 1500000 <code class="docutils literal notranslate"><span class="pre">--reset_baudrate</span></code> 115200 -i D:/all-app.bin <code class="docutils literal notranslate"><span class="pre">--reboot</span></code></p>
+</dd>
+</dl>
+</li>
+</ol>
+<ul class="simple">
+<li><p>.\bk_loader.exe: CLI工具路径</p></li>
+<li><p>download: 烧录</p></li>
+<li><p>-p: 串口名称</p></li>
+<li><p>-b: 工作波特率</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">--reset_baudrate</span></code>: 重置波特率</p></li>
+<li><p>-i: bin文件路径</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">--reboot</span></code>: 烧录完成后重启设备</p></li>
+</ul>
+<p>CLI 中指定 bin 文件有两种方式：<code class="docutils literal notranslate"><span class="pre">-i</span></code> / <code class="docutils literal notranslate"><span class="pre">--infile</span></code> 与 <code class="docutils literal notranslate"><span class="pre">--infile_json</span></code>，区别如下：</p>
+<table class="colwidths-given docutils align-default">
+<colgroup>
+<col style="width: 18%" />
+<col style="width: 41%" />
+<col style="width: 41%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>维度</p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">-i</span></code> / <code class="docutils literal notranslate"><span class="pre">--infile</span></code></p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">--infile_json</span></code></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>入参形式</p></td>
+<td><p>字符串：<code class="docutils literal notranslate"><span class="pre">path</span></code> 或 <code class="docutils literal notranslate"><span class="pre">path&#64;addr-length</span></code></p></td>
+<td><p>JSON 数组，每项为 <code class="docutils literal notranslate"><span class="pre">{&quot;path&quot;:...,</span> <span class="pre">&quot;start&quot;:...,</span> <span class="pre">&quot;len&quot;:...}</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>多个 bin 的分隔符</p></td>
+<td><p>用英文逗号 <code class="docutils literal notranslate"><span class="pre">,</span></code> 分隔（<code class="docutils literal notranslate"><span class="pre">a.bin&#64;0x0-0x1000,b.bin&#64;0x11000-0x2000</span></code>）</p></td>
+<td><p>由 JSON 数组表达，无需逗号分隔</p></td>
+</tr>
+<tr class="row-even"><td><p>路径含英文逗号</p></td>
+<td><p><strong>不支持</strong>（逗号会被当作多文件分隔符）</p></td>
+<td><p>支持</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">start</span></code> / <code class="docutils literal notranslate"><span class="pre">len</span></code> 可省略</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&#64;addr-length</span></code> 整体可省略；存在时两者必须同时给出</p></td>
+<td><p>各自可省略：<code class="docutils literal notranslate"><span class="pre">start</span></code> 缺省回退到 <code class="docutils literal notranslate"><span class="pre">-s</span></code>/<code class="docutils literal notranslate"><span class="pre">0x0</span></code>，<code class="docutils literal notranslate"><span class="pre">len</span></code> 缺省为整文件</p></td>
+</tr>
+<tr class="row-even"><td><p>适用场景</p></td>
+<td><p>单文件、路径无特殊字符的常见情况</p></td>
+<td><p>多 bin、路径含逗号、或希望更明确结构化表达</p></td>
+</tr>
+</tbody>
+</table>
+<div class="admonition warning">
+<p class="admonition-title">警告</p>
+<p>使用 <code class="docutils literal notranslate"><span class="pre">-i</span></code> / <code class="docutils literal notranslate"><span class="pre">--infile</span></code> 指定固件路径时，路径中不能包含空格、英文括号 <code class="docutils literal notranslate"><span class="pre">()</span></code>、英文逗号 <code class="docutils literal notranslate"><span class="pre">,</span></code>、<code class="docutils literal notranslate"><span class="pre">&amp;</span></code>、<code class="docutils literal notranslate"><span class="pre">;</span></code>、<code class="docutils literal notranslate"><span class="pre">|</span></code> 等特殊字符。
+若路径中确实包含逗号，请改用 <code class="docutils literal notranslate"><span class="pre">--infile_json</span></code> 通过 JSON 方式传入（见下方示例）。
+若确实需要使用 <code class="docutils literal notranslate"><span class="pre">-i</span></code> 方式传入，建议给固件路径加上双引号。</p>
+</div>
+<ol class="arabic simple" start="2">
+<li><p>使用GUI</p></li>
+</ol>
+<ul class="simple">
+<li><p>选择all-app.bin文件</p></li>
+</ul>
+<figure class="align-center">
+<a class="reference internal image-reference" href="../../_images/download_all_app.png"><img alt="../../_images/download_all_app.png" src="../../_images/download_all_app.png" style="width: 80%;" /></a>
+</figure>
+</section>
+<section id="json-bin">
+<h1>通过 JSON 指定待烧录 bin 文件<a class="headerlink" href="#json-bin" title="永久链接至标题"></a></h1>
+<p>JSON 数组中每个元素描述一个 bin（数组允许只有一个元素，也可包含多个）：</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">path</span></code>: bin 文件路径，必填。支持英文逗号等特殊字符。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">start</span></code>: flash 起始地址，可选。省略时回退到 <code class="docutils literal notranslate"><span class="pre">-s</span></code> / <code class="docutils literal notranslate"><span class="pre">--startaddr</span></code>，再回退到 <code class="docutils literal notranslate"><span class="pre">0x0</span></code>。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">len</span></code>: 要烧录的长度，可选。省略时使用文件全部长度。支持十六进制字符串（如 <code class="docutils literal notranslate"><span class="pre">&quot;0x1000&quot;</span></code>）或整数。</p></li>
+</ul>
+<ol class="arabic">
+<li><p>最简形态（仅 <code class="docutils literal notranslate"><span class="pre">path</span></code>，整文件烧到 <code class="docutils literal notranslate"><span class="pre">-s</span></code> 指定地址，未指定时为 <code class="docutils literal notranslate"><span class="pre">0x0</span></code>）：</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">[{</span><span class="nt">&quot;path&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;D:/fw/app,v1.bin&quot;</span><span class="p">}]</span>
+</pre></div>
+</div>
+</li>
+<li><p>精确控制起始地址与长度：</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">[{</span><span class="nt">&quot;path&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;D:/fw/app.bin&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;start&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;0x1000&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;len&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;0x2000&quot;</span><span class="p">}]</span>
+</pre></div>
+</div>
+</li>
+<li><p>一次烧录多个 bin：</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">[</span>
+<span class="w">  </span><span class="p">{</span><span class="nt">&quot;path&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;D:/fw/bootloader.bin&quot;</span><span class="p">},</span>
+<span class="w">  </span><span class="p">{</span><span class="nt">&quot;path&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;D:/fw/app.bin&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;start&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;0x11000&quot;</span><span class="p">}</span>
+<span class="p">]</span>
+</pre></div>
+</div>
+</li>
+</ol>
+<p>CLI 调用形式（将上述 JSON 作为 <code class="docutils literal notranslate"><span class="pre">--infile_json</span></code> 的值传入）：</p>
+<p>.\bk_loader.exe download -p COM11 -b 1500000 <code class="docutils literal notranslate"><span class="pre">--reset_baudrate</span></code> 115200 <code class="docutils literal notranslate"><span class="pre">--infile_json</span></code> &lt;JSON&gt; <code class="docutils literal notranslate"><span class="pre">--reboot</span></code></p>
+<div class="admonition note">
+<p class="admonition-title">备注</p>
+<p><code class="docutils literal notranslate"><span class="pre">--infile_json</span></code> 与 <code class="docutils literal notranslate"><span class="pre">-i</span></code> / <code class="docutils literal notranslate"><span class="pre">--infile</span></code> 二选一使用即可。</p>
+</div>
+</section>
+<section id="all-app-bin8k-flash0x1000">
+<h1>将all-app.bin的前8K数据，烧录到flash的0x1000地址<a class="headerlink" href="#all-app-bin8k-flash0x1000" title="永久链接至标题"></a></h1>
+<ol class="arabic simple">
+<li><dl class="simple">
+<dt>使用CLI</dt><dd><p>.\bk_loader.exe download -p COM11 -b 1500000 <code class="docutils literal notranslate"><span class="pre">--reset_baudrate</span></code> 115200 -i D:/all-app.bin&#64;0x1000-0x2000 <code class="docutils literal notranslate"><span class="pre">--reboot</span></code></p>
+</dd>
+</dl>
+</li>
+</ol>
+<ul class="simple">
+<li><p>-i: bin文件路径</p></li>
+<li><dl class="simple">
+<dt>D:/all-app.bin&#64;0x1000-0x2000 格式为：path&#64;addr-length</dt><dd><ul>
+<li><p>path: bin文件路径</p></li>
+<li><p>addr: flash的起始地址</p></li>
+<li><p>length: 要操作的长度</p></li>
+</ul>
+</dd>
+</dl>
+</li>
+</ul>
+<ol class="arabic simple" start="2">
+<li><p>使用GUI</p></li>
+</ol>
+<ul class="simple">
+<li><p>选择all-app.bin文件</p></li>
+<li><p>编辑区域</p></li>
+</ul>
+<figure class="align-center">
+<a class="reference internal image-reference" href="../../_images/download_all_app_pre_8k_1.png"><img alt="../../_images/download_all_app_pre_8k_1.png" src="../../_images/download_all_app_pre_8k_1.png" style="width: 80%;" /></a>
+</figure>
+<figure class="align-center">
+<a class="reference internal image-reference" href="../../_images/download_all_app_pre_8k_2.png"><img alt="../../_images/download_all_app_pre_8k_2.png" src="../../_images/download_all_app_pre_8k_2.png" style="width: 80%;" /></a>
+</figure>
+<figure class="align-center">
+<a class="reference internal image-reference" href="../../_images/download_all_app_pre_8k_3.png"><img alt="../../_images/download_all_app_pre_8k_3.png" src="../../_images/download_all_app_pre_8k_3.png" style="width: 80%;" /></a>
+</figure>
+</section>
+<section id="bootloader-ota-bin">
+<h1>烧录bootloader-ota.bin<a class="headerlink" href="#bootloader-ota-bin" title="永久链接至标题"></a></h1>
+<p>bootlader-ota.bin用来升级bootloader</p>
+<ol class="arabic simple">
+<li><dl class="simple">
+<dt>使用命令行：</dt><dd><p>.\bk_loader.exe download -p COM11 -b 1500000 <code class="docutils literal notranslate"><span class="pre">--reset_baudrate</span></code> 115200 -i D:/bootloader-ota.bin <code class="docutils literal notranslate"><span class="pre">--reboot</span></code></p>
+</dd>
+</dl>
+</li>
+<li><p>使用GUI</p></li>
+</ol>
+<ul class="simple">
+<li><p>选择bootloader-ota.bin文件</p></li>
+</ul>
+<figure class="align-center">
+<a class="reference internal image-reference" href="../../_images/download_bootloader_ota.png"><img alt="../../_images/download_bootloader_ota.png" src="../../_images/download_bootloader_ota.png" style="width: 80%;" /></a>
+</figure>
+</section>
+<section id="all-app-outter-flash-bin">
+<h1>烧录all-app-outter-flash.bin<a class="headerlink" href="#all-app-outter-flash-bin" title="永久链接至标题"></a></h1>
+<p>all-app-outter-flash.bin，可用来烧录外部flash</p>
+<ol class="arabic simple">
+<li><dl class="simple">
+<dt>使用命令行：</dt><dd><p>.\bk_loader.exe download -p COM11 -b 1500000 <code class="docutils literal notranslate"><span class="pre">--reset_baudrate</span></code> 115200 -i D:/all-app-outter-flash.bin <code class="docutils literal notranslate"><span class="pre">--reboot</span></code></p>
+</dd>
+</dl>
+</li>
+<li><p>使用GUI</p></li>
+</ol>
+<ul class="simple">
+<li><p>选择all-app-outter-flash.bin文件</p></li>
+</ul>
+<figure class="align-center">
+<a class="reference internal image-reference" href="../../_images/download_outter_flash.png"><img alt="../../_images/download_outter_flash.png" src="../../_images/download_outter_flash.png" style="width: 80%;" /></a>
+</figure>
+</section>
+<section id="id1">
+<h1>烧录设备名称<a class="headerlink" href="#id1" title="永久链接至标题"></a></h1>
+<p>设备名称example，格式为string，烧录到flash的0x1000地址，字节序为大端序。</p>
+<ol class="arabic simple">
+<li><dl class="simple">
+<dt>使用CLI</dt><dd><p>.\bk_loader.exe download -p COM11 -b 1500000 <code class="docutils literal notranslate"><span class="pre">--reset_baudrate</span></code> 115200 <code class="docutils literal notranslate"><span class="pre">--expand_data</span></code> device_name&#64;3&#64;0x1000&#64;example <code class="docutils literal notranslate"><span class="pre">--reboot</span></code></p>
+</dd>
+</dl>
+</li>
+</ol>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">--expand_data</span></code>：拓展数据</p></li>
+<li><dl class="simple">
+<dt>拓展数据格式 name&#64;type&#64;addr&#64;data</dt><dd><ul>
+<li><p>name：拓展数据名称</p></li>
+<li><p>type：拓展数据类型</p></li>
+<li><p>addr：flash地址</p></li>
+<li><p>data：拓展数据值</p></li>
+</ul>
+</dd>
+</dl>
+</li>
+</ul>
+<p>拓展数据: <a class="reference internal" href="../../features/features_guide/features_guide.html#expand-data-introduction"><span class="std std-ref">拓展数据</span></a></p>
+<ol class="arabic simple" start="2">
+<li><p>使用GUI</p></li>
+</ol>
+<ul class="simple">
+<li><p>添加拓展数据</p></li>
+<li><p>填写名称、类型、地址、数据</p></li>
+</ul>
+<div class="admonition warning">
+<p class="admonition-title">警告</p>
+<p>名称中间不能有空格。</p>
+</div>
+<figure class="align-center">
+<a class="reference internal image-reference" href="../../_images/download_device_name_1.png"><img alt="../../_images/download_device_name_1.png" src="../../_images/download_device_name_1.png" style="width: 80%;" /></a>
+</figure>
+<figure class="align-center">
+<a class="reference internal image-reference" href="../../_images/download_device_name_2.png"><img alt="../../_images/download_device_name_2.png" src="../../_images/download_device_name_2.png" style="width: 80%;" /></a>
+</figure>
+</section>
+<section id="mac">
+<h1>烧录设备mac地址<a class="headerlink" href="#mac" title="永久链接至标题"></a></h1>
+<p>设备mac地址为feda10，格式为十六进制，烧录到flash的0x1000地址，字节序为小端序。</p>
+<ol class="arabic simple">
+<li><dl class="simple">
+<dt>使用CLI</dt><dd><p>.\bk_loader.exe download -p COM11 -b 1500000 <code class="docutils literal notranslate"><span class="pre">--reset_baudrate</span></code> 115200 <code class="docutils literal notranslate"><span class="pre">--expand_data</span></code> device_mac&#64;0&#64;0x1000&#64;feda10 <code class="docutils literal notranslate"><span class="pre">--reboot</span></code></p>
+</dd>
+</dl>
+</li>
+<li><p>使用GUI</p></li>
+</ol>
+<ul class="simple">
+<li><p>添加拓展数据</p></li>
+<li><p>填写名称、字节序、地址、数据</p></li>
+</ul>
+<figure class="align-center">
+<a class="reference internal image-reference" href="../../_images/download_device_mac.png"><img alt="../../_images/download_device_mac.png" src="../../_images/download_device_mac.png" style="width: 80%;" /></a>
+</figure>
+</section>
+<section id="id2">
+<h1>烧录拓展数据<a class="headerlink" href="#id2" title="永久链接至标题"></a></h1>
+<ol class="arabic simple">
+<li><p>使用CLI
+.\bk_loader.exe download -p COM11 -b 1500000 <code class="docutils literal notranslate"><span class="pre">--reset_baudrate</span></code> 115200 <code class="docutils literal notranslate"><span class="pre">--expand_data</span></code> name&#64;type&#64;addr&#64;value <code class="docutils literal notranslate"><span class="pre">--reboot</span></code></p></li>
+</ol>
+<ul class="simple">
+<li><p>name：拓展数据名称</p></li>
+<li><p>type：字节序</p></li>
+<li><p>addr：拓展数据地址</p></li>
+<li><p>value：拓展数据值</p></li>
+</ul>
+<ol class="arabic simple" start="2">
+<li><p>使用GUI</p></li>
+</ol>
+<ul class="simple">
+<li><p>添加拓展数据</p></li>
+<li><p>填写名称、字节序、地址、数据</p></li>
+</ul>
+<figure class="align-center">
+<a class="reference internal image-reference" href="../../_images/download_expand_data_1.png"><img alt="../../_images/download_expand_data_1.png" src="../../_images/download_expand_data_1.png" style="width: 80%;" /></a>
+</figure>
+<figure class="align-center">
+<a class="reference internal image-reference" href="../../_images/download_expand_data_2.png"><img alt="../../_images/download_expand_data_2.png" src="../../_images/download_expand_data_2.png" style="width: 80%;" /></a>
+</figure>
+</section>
+<section id="otp-efuse">
+<h1>烧录OTP/eFuse<a class="headerlink" href="#otp-efuse" title="永久链接至标题"></a></h1>
+<p>OTP/eFuse 文件为 JSON 格式</p>
+<ol class="arabic simple">
+<li><dl class="simple">
+<dt>使用CLI</dt><dd><p>.\bk_loader.exe download -p COM11 -b 1500000 <code class="docutils literal notranslate"><span class="pre">--reset_baudrate</span></code> 115200 <code class="docutils literal notranslate"><span class="pre">--safe_json</span></code> D:/safe.json <code class="docutils literal notranslate"><span class="pre">--reboot</span></code></p>
+</dd>
+</dl>
+</li>
+</ol>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">--safe_json</span></code>: OTP/eFuse 文件路径</p></li>
+</ul>
+<ol class="arabic simple" start="2">
+<li><p>使用GUI</p></li>
+</ol>
+<ul class="simple">
+<li><p>选择 OTP/eFuse 文件</p></li>
+</ul>
+<div class="admonition note">
+<p class="admonition-title">备注</p>
+<p>OTP/eFuse 文件格式，请参考 <a class="reference external" href="https://docs.bekencorp.com/arminodoc/bk_idk/bk7236/zh_CN/v2.0.1/developer-guide/config_tools/bk_config_otp_efuse.html">https://docs.bekencorp.com/arminodoc/bk_idk/bk7236/zh_CN/v2.0.1/developer-guide/config_tools/bk_config_otp_efuse.html</a>。</p>
+</div>
+<div class="admonition warning">
+<p class="admonition-title">警告</p>
+<p><strong>警告：</strong> OTP/eFuse 数据一旦烧录将无法修改，请务必确认数据内容完全正确后再进行烧录操作！</p>
+</div>
+<figure class="align-center">
+<a class="reference internal image-reference" href="../../_images/download_efuse.png"><img alt="../../_images/download_efuse.png" src="../../_images/download_efuse.png" style="width: 80%;" /></a>
+</figure>
+</section>
+<section id="flash">
+<h1>将flash数据全部擦除<a class="headerlink" href="#flash" title="永久链接至标题"></a></h1>
+<ol class="arabic simple">
+<li><dl class="simple">
+<dt>使用CLI</dt><dd><p>.\bk_loader.exe erase -p COM11 -b 1500000 <code class="docutils literal notranslate"><span class="pre">--reset_baudrate</span></code> 115200 <code class="docutils literal notranslate"><span class="pre">--chip_all</span></code> <code class="docutils literal notranslate"><span class="pre">--reboot</span></code></p>
+</dd>
+</dl>
+</li>
+</ol>
+<ul class="simple">
+<li><p>erase：擦除</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">--chip_all</span></code>：flash全部</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">--reboot</span></code>：擦除完成后重启设备</p></li>
+</ul>
+<ol class="arabic simple" start="2">
+<li><p>使用GUI</p></li>
+</ol>
+<ul class="simple">
+<li><p>选择全量擦除</p></li>
+</ul>
+<div class="admonition warning">
+<p class="admonition-title">警告</p>
+<p>警告： flash中包含重要的校准数据,请确保擦除区域的正确性。</p>
+</div>
+<figure class="align-center">
+<a class="reference internal image-reference" href="../../_images/erase_all.png"><img alt="../../_images/erase_all.png" src="../../_images/erase_all.png" style="width: 80%;" /></a>
+</figure>
+</section>
+<section id="id3">
+<h1>擦除flash指定区域数据<a class="headerlink" href="#id3" title="永久链接至标题"></a></h1>
+<ol class="arabic simple">
+<li><dl class="simple">
+<dt>使用CLI</dt><dd><p>.\bk_loader.exe erase -p COM11 -b 1500000 <code class="docutils literal notranslate"><span class="pre">--reset_baudrate</span></code> 115200 -f 0x1000-0x2000,0x3000-0x4000 <code class="docutils literal notranslate"><span class="pre">--reboot</span></code></p>
+</dd>
+</dl>
+</li>
+</ol>
+<ul class="simple">
+<li><p>erase：擦除</p></li>
+<li><p>-f:指定要擦除的flash区域</p></li>
+<li><dl class="simple">
+<dt>格式：-f:addr1-length1,addr2-length2</dt><dd><ul>
+<li><p>addr1: 要擦除的flash区域的起始地址</p></li>
+<li><p>length1: 要擦除的flash区域的长度</p></li>
+<li><p>addr2: 要擦除的flash区域的起始地址</p></li>
+<li><p>length2: 要擦除的flash区域的长度</p></li>
+</ul>
+</dd>
+</dl>
+</li>
+</ul>
+<ol class="arabic simple" start="2">
+<li><p>使用GUI</p></li>
+</ol>
+<ul class="simple">
+<li><p>填写区域</p></li>
+<li><p>开始擦除</p></li>
+</ul>
+<figure class="align-center">
+<a class="reference internal image-reference" href="../../_images/erase_custom_1.png"><img alt="../../_images/erase_custom_1.png" src="../../_images/erase_custom_1.png" style="width: 80%;" /></a>
+</figure>
+<figure class="align-center">
+<a class="reference internal image-reference" href="../../_images/erase_custom_2.png"><img alt="../../_images/erase_custom_2.png" src="../../_images/erase_custom_2.png" style="width: 80%;" /></a>
+</figure>
+</section>
+<section id="id4">
+<h1>读取 OTP/eFuse<a class="headerlink" href="#id4" title="永久链接至标题"></a></h1>
+<p>GUI 入口为 <code class="docutils literal notranslate"><span class="pre">otp/efuse</span></code>，由工具按地址自动识别 OTP 或 eFuse；CLI 也可使用单独的 <code class="docutils literal notranslate"><span class="pre">--read_efuse</span></code> / <code class="docutils literal notranslate"><span class="pre">--read_otp</span></code> 指定通道。</p>
+<ol class="arabic">
+<li><p>使用CLI</p>
+<ul>
+<li><p>自动识别（推荐，对应 GUI 自定义模式）：</p>
+<p>.\bk_loader.exe read -p COM11 -b 1500000 <code class="docutils literal notranslate"><span class="pre">--reset_baudrate</span></code> 115200 <code class="docutils literal notranslate"><span class="pre">--read_otp_efuse_auto</span></code> 0x44850014-4 <code class="docutils literal notranslate"><span class="pre">--reboot</span></code></p>
+</li>
+<li><p>仅读 eFuse：</p>
+<p>.\bk_loader.exe read -p COM11 -b 1500000 <code class="docutils literal notranslate"><span class="pre">--reset_baudrate</span></code> 115200 <code class="docutils literal notranslate"><span class="pre">--read_efuse</span></code> 0-0 <code class="docutils literal notranslate"><span class="pre">--reboot</span></code></p>
+</li>
+<li><p>仅读 OTP：</p>
+<p>.\bk_loader.exe read -p COM11 -b 1500000 <code class="docutils literal notranslate"><span class="pre">--reset_baudrate</span></code> 115200 <code class="docutils literal notranslate"><span class="pre">--read_otp</span></code> 0x4b010000-4 <code class="docutils literal notranslate"><span class="pre">--reboot</span></code></p>
+</li>
+</ul>
+<p>字段说明：</p>
+<ul class="simple">
+<li><p>read：读取</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">--read_otp_efuse_auto</span></code>：按地址自动识别 OTP/eFuse 通道；具体地址范围请参考芯片手册</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">--read_efuse</span></code>：仅读 eFuse；入参为 <code class="docutils literal notranslate"><span class="pre">addr-length</span></code>，<code class="docutils literal notranslate"><span class="pre">0-0</span></code> 表示读取 eFuse 的全部</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">--read_otp</span></code>：仅读 OTP，地址为 OTP 寄存器地址</p></li>
+<li><p>入参格式：<code class="docutils literal notranslate"><span class="pre">addr-length</span></code>，多段以英文逗号分隔（如 <code class="docutils literal notranslate"><span class="pre">0x44850014-4,0xa-4</span></code>）</p></li>
+</ul>
+</li>
+<li><p>使用GUI</p></li>
+</ol>
+<ul class="simple">
+<li><p>读取类型选择 <code class="docutils literal notranslate"><span class="pre">otp/efuse</span></code></p></li>
+<li><p>读取模式有两种：</p>
+<ul>
+<li><p><strong>自定义</strong>：手动添加一条或多条地址区间（地址 + 长度）</p></li>
+<li><p><strong>按 JSON</strong>：选择本地 JSON 配置文件，按文件内容批量读取</p></li>
+</ul>
+</li>
+</ul>
+<figure class="align-center">
+<a class="reference internal image-reference" href="../../_images/read_efuse.png"><img alt="../../_images/read_efuse.png" src="../../_images/read_efuse.png" style="width: 80%;" /></a>
+</figure>
+</section>
+<section id="id5">
+<h1>读取flash全部数据<a class="headerlink" href="#id5" title="永久链接至标题"></a></h1>
+<ol class="arabic">
+<li><p>使用CLI</p>
+<blockquote>
+<div><p>.\bk_loader.exe read -p COM11 -b 1500000 <code class="docutils literal notranslate"><span class="pre">--reset_baudrate</span></code> 115200 <code class="docutils literal notranslate"><span class="pre">--chip_all</span></code> <code class="docutils literal notranslate"><span class="pre">--reboot</span></code></p>
+</div></blockquote>
+</li>
+</ol>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">--reboot</span></code>：读取完成后重启设备</p></li>
+</ul>
+<ol class="arabic simple" start="2">
+<li><p>使用GUI</p></li>
+</ol>
+<ul class="simple">
+<li><p>选择全部flash</p></li>
+</ul>
+<figure class="align-center">
+<a class="reference internal image-reference" href="../../_images/read_all.png"><img alt="../../_images/read_all.png" src="../../_images/read_all.png" style="width: 80%;" /></a>
+</figure>
+</section>
+<section id="id6">
+<h1>读取flash指定区域<a class="headerlink" href="#id6" title="永久链接至标题"></a></h1>
+<ol class="arabic simple">
+<li><dl class="simple">
+<dt>使用CLI</dt><dd><p>.\bk_loader.exe read -p COM11 -b 1500000 <code class="docutils literal notranslate"><span class="pre">--reset_baudrate</span></code> 115200 0 -f 0x0-0x1000,0x2000-0x3000 <code class="docutils literal notranslate"><span class="pre">--reboot</span></code></p>
+</dd>
+</dl>
+</li>
+<li><p>使用GUI</p></li>
+</ol>
+<ul class="simple">
+<li><p>填写区域</p></li>
+</ul>
+<figure class="align-center">
+<a class="reference internal image-reference" href="../../_images/read_custom_1.png"><img alt="../../_images/read_custom_1.png" src="../../_images/read_custom_1.png" style="width: 80%;" /></a>
+</figure>
+<figure class="align-center">
+<a class="reference internal image-reference" href="../../_images/read_custom_2.png"><img alt="../../_images/read_custom_2.png" src="../../_images/read_custom_2.png" style="width: 80%;" /></a>
+</figure>
+</section>
+
+
+           </div>
+             <div class="articleComments">
+    <p style="text-align:center" id="doc-feedback"></p>
+    
+
+             </div>
+          </div>
+          <footer>
+  
+    <div class="rst-footer-buttons" role="navigation" aria-label="footer navigation">
+      
+        <a href="../../features/features.html" class="btn btn-neutral float-right" title="App 使用文档" accesskey="n" rel="next">下一页 <span class="fa fa-arrow-circle-right"></span></a>
+      
+      
+        <a href="../example.html" class="btn btn-neutral float-left" title="使用示例" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left"></span> 上一页</a>
+      
+    </div>
+  
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>
+        &copy; Copyright 2020 - 2026 博通集成电路（上海）股份有限公司。 更新时间: 2026-05-25 16:11:16 
+
+    </p>
+  </div> 
+
+</footer>
+
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

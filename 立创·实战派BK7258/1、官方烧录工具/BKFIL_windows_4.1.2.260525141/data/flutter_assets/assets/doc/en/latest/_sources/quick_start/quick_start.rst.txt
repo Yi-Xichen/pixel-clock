@@ -1,0 +1,9 @@
+Quick Start
+==============================
+
+:link_to_translation:`zh_CN:[中文]`
+
+.. toctree::
+   :maxdepth: 1
+
+   Quick Start <quick_start_guide/quick_start_guide>

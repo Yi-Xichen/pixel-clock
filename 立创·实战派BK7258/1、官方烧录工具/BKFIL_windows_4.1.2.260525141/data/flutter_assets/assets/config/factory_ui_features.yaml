@@ -1,0 +1,35 @@
+# 工厂配置页功能可见性（打包时根据 config_version 设置）
+# config_version=2 全部不显示但开启版本检查，config_version=3 仅版本检查；触发配置、测试配置始终不显示
+show_version_update: true
+version_check_url: https://dl.bekencorp.com/d/tools/bkfil/version.json?sign=jIvOlBYxV8Zb4xlREWQF0iDvbSMOTB9-PPuQg7BmVT4=:0
+trigger_config:
+  cts_trigger: false
+  plc_control: false
+test_config: false
+device_count_max: 20
+plc_registers:
+  Melsec Fx Links PLC:
+  - item: Test Ready
+    address: D90
+    type: WORD
+    value: '1'
+  - item: Test not Ready
+    address: D90
+    type: WORD
+    value: '0'
+  - item: Test Result OK
+    address: D92
+    type: WORD
+    value: '2'
+  - item: Test Result NG
+    address: D92
+    type: WORD
+    value: '3'
+  - item: Test Ready Reset
+    address: D90
+    type: WORD
+    value: '0'
+  - item: Test Result Reset
+    address: D92
+    type: WORD
+    value: '0'

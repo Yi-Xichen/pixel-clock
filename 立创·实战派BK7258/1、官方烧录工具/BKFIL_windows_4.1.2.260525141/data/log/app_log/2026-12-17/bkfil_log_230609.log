@@ -1,0 +1,15 @@
+[2026-12-17 23:06:09] 工厂模式配置文件路径: D:\projects\桌面像素伴侣\立创·实战派BK7258\1、官方烧录工具\BKFIL_windows_4.1.2.260525141\data\config\.factory_config.json
+[2026-12-17 23:06:09] 跟随包数据目录: D:\projects\桌面像素伴侣\立创·实战派BK7258\1、官方烧录工具\BKFIL_windows_4.1.2.260525141\data
+[2026-12-17 23:06:09] on app start Instance of 'LocaleController'
+[2026-12-17 23:06:15] getBkloaderPath: D:\projects\桌面像素伴侣\立创·实战派BK7258\1、官方烧录工具\BKFIL_windows_4.1.2.260525141\windows\bk_loader\bk_loader.dist\bk_loader.exe
+
+[2026-12-17 23:06:15] D:\projects\桌面像素伴侣\立创·实战派BK7258\1、官方烧录工具\BKFIL_windows_4.1.2.260525141\windows\bk_loader\bk_loader.dist\bk_loader.exe
+[2026-12-17 23:06:15] CMD |D:\projects\桌面像素伴侣\立创·实战派BK7258\1、官方烧录工具\BKFIL_windows_4.1.2.260525141\windows\bk_loader\bk_loader.dist\bk_loader.exe --initiator 1 tools list_ports|
+[2026-12-17 23:06:15] run bridge start 23:06:15
+[2026-12-17 23:06:15] run bridge end 23:06:15
+[2026-12-17 23:06:15] format1 23:06:15
+[2026-12-17 23:06:15] @@@@bk_flash_flutter_ui_log_start@@@@{"timestamp": "2026-12-17 23:06:15,683", "level": "WARNING", "com_port": "", "message": "{\"msg_type\": \"normal\", \"msg_inner\": \"tools start\", \"extra\": \"\"}"}@@@@bk_flash_flutter_ui_log_end@@@@
+
+[2026-12-17 23:06:15] format1 23:06:15
+[2026-12-17 23:06:15] @@@@bk_flash_flutter_ui_log_start@@@@{"timestamp": "2026-12-17 23:06:15,702", "level": "INFO", "com_port": "", "message": "{\"msg_type\": \"port_info\", \"msg_inner\": \"port info\", \"extra\": \"[{\\\"port_name\\\": \\\"COM1\\\", \\\"description\\\": \\\"\\\\u901a\\\\u4fe1\\\\u7aef\\\\u53e3 (COM1)\\\", \\\"hwid\\\": \\\"ACPI\\\\\\\\PNP0501\\\\\\\\0\\\"}, {\\\"port_name\\\": \\\"COM3\\\", \\\"description\\\": \\\"USB \\\\u4e32\\\\u884c\\\\u8bbe\\\\u5907 (COM3)\\\", \\\"hwid\\\": \\\"USB VID:PID=33C3:7791 SER=A247503XX000000 LOCATION=1-2\\\"}]\"}"}@@@@bk_flash_flutter_ui_log_end@@@@
+

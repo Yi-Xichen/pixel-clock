@@ -1,0 +1,9 @@
+Frequently Asked Questions
+==============================
+
+:link_to_translation:`zh_CN:[中文]`
+
+.. toctree::
+   :maxdepth: 1
+
+   Frequently Asked Questions <faq_guide/faq_guide>

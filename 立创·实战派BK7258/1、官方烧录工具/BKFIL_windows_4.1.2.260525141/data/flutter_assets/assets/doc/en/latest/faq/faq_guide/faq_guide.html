@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+  <meta charset="utf-8" /><meta name="generator" content="Docutils 0.17.1: http://docutils.sourceforge.net/" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>How to distinguish between secure chips and non-secure chips &mdash; Beken Flash Image Loader Usage Guide  v4.1.2 documentation</title>
+      <link rel="stylesheet" href="../../_static/pygments.css" type="text/css" />
+      <link rel="stylesheet" href="../../_static/css/theme.css" type="text/css" />
+      <link rel="stylesheet" href="../../_static/css/custom.css" type="text/css" />
+      <link rel="stylesheet" href="../../_static/css/mixxx.css" type="text/css" />
+      <link rel="stylesheet" href="../../_static/css/widget-sidebar.css" type="text/css" />
+  <!--[if lt IE 9]>
+    <script src="../../_static/js/html5shiv.min.js"></script>
+  <![endif]-->
+  
+        <script data-url_root="../../" id="documentation_options" src="../../_static/documentation_options.js"></script>
+        <script src="../../_static/jquery.js"></script>
+        <script src="../../_static/underscore.js"></script>
+        <script src="../../_static/doctools.js"></script>
+        <script src="../../_static/js/custom.js"></script>
+        <script src="../../_static/js/widget-sidebar.js"></script>
+    <script src="../../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../../genindex.html" />
+    <link rel="search" title="Search" href="../../search.html" />
+    <link rel="next" title="Release Notes" href="../../release_notes/release_notes.html" />
+    <link rel="prev" title="Frequently Asked Questions" href="../faq.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+            <a href="../../index.html" class="icon icon-home"> Beken Flash Image Loader Usage Guide 
+            <img src="../../_static/armino_logo.png" class="logo" alt="Logo"/>
+          </a>
+              <div class="version">
+                v4.1.2
+              </div>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../../intro/intro.html">Introduction</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../download/download.html">    Download and Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../quick_start/quick_start.html">Quick Start</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../example/example.html">Usage Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../features/features.html">    Feature Introduction</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../flash_config/flash_config.html">External Flash Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../factory/factory.html">Factory Mode</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../faq.html">Frequently Asked Questions</a><ul class="current">
+<li class="toctree-l2 current"><a class="current reference internal" href="#">How to distinguish between secure chips and non-secure chips</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#can-bkfil-directly-check-if-the-chip-has-security-enabled">Can BKFIL directly check if the chip has security enabled</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#after-opening-the-tool-the-corresponding-serial-port-cannot-be-found-in-the-serial-port-drop-down-menu">After opening the tool, the corresponding serial port cannot be found in the serial port drop-down menu</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#during-the-programming-process-the-error-get-bus-fail-occurs">During the programming process, the error ‘Get bus fail’ occurs</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#kernel32-error-occurs-on-windows-7">KERNEL32 error occurs on Windows 7</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#permission-denied-when-running-the-cli-on-linux">Permission denied when running the CLI on Linux</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#permission-denied-when-running-the-gui-on-linux">Permission denied when running the GUI on Linux</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#serial-port-not-found-or-permission-denied-on-the-serial-port-on-linux">Serial port not found, or permission denied on the serial port on Linux</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#bk-loader-command-not-found-in-the-macos-terminal">bk_loader: command not found in the macOS terminal</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#write-permission-denied-operation-not-permitted-when-running-bk-loader-on-macos">write permission denied / Operation not permitted when running bk_loader on macOS</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#how-to-uninstall-the-bk-loader-cli-on-macos">How to uninstall the bk_loader CLI on macOS</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#flashing-fails-above-2-mbps-on-intel-based-macos">Flashing fails above 2 Mbps on Intel-based macOS</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../release_notes/release_notes.html">Release Notes</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../index.html">Beken Flash Image Loader Usage Guide </a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../index.html" class="icon icon-home"></a> &raquo;</li>
+          <li><a href="../faq.html">Frequently Asked Questions</a> &raquo;</li>
+      <li>How to distinguish between secure chips and non-secure chips</li>
+<li class="wy-breadcrumbs-aside">
+</li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="how-to-distinguish-between-secure-chips-and-non-secure-chips">
+<h1>How to distinguish between secure chips and non-secure chips<a class="headerlink" href="#how-to-distinguish-between-secure-chips-and-non-secure-chips" title="Permalink to this headline"></a></h1>
+<ul class="simple">
+<li><p>Please refer to Beken’s official documentation.</p></li>
+<li><p>Please contact Beken’s corresponding technical support personnel for consultation.</p></li>
+</ul>
+</section>
+<section id="can-bkfil-directly-check-if-the-chip-has-security-enabled">
+<h1>Can BKFIL directly check if the chip has security enabled<a class="headerlink" href="#can-bkfil-directly-check-if-the-chip-has-security-enabled" title="Permalink to this headline"></a></h1>
+<p>BKFIL does not have this function.</p>
+</section>
+<section id="after-opening-the-tool-the-corresponding-serial-port-cannot-be-found-in-the-serial-port-drop-down-menu">
+<h1>After opening the tool, the corresponding serial port cannot be found in the serial port drop-down menu<a class="headerlink" href="#after-opening-the-tool-the-corresponding-serial-port-cannot-be-found-in-the-serial-port-drop-down-menu" title="Permalink to this headline"></a></h1>
+<ol class="arabic simple">
+<li><p>Check if the serial port is connected correctly</p></li>
+<li><p>Check if the serial port driver is installed correctly</p></li>
+</ol>
+</section>
+<section id="during-the-programming-process-the-error-get-bus-fail-occurs">
+<h1>During the programming process, the error ‘Get bus fail’ occurs<a class="headerlink" href="#during-the-programming-process-the-error-get-bus-fail-occurs" title="Permalink to this headline"></a></h1>
+<ol class="arabic simple">
+<li><p>Check if the serial port is selected correctly</p></li>
+<li><p>Check if the chip has restarted successfully</p></li>
+</ol>
+</section>
+<section id="kernel32-error-occurs-on-windows-7">
+<h1>KERNEL32 error occurs on Windows 7<a class="headerlink" href="#kernel32-error-occurs-on-windows-7" title="Permalink to this headline"></a></h1>
+<p>When encountering the AddDllDirectory error on a Windows 7 system, please install patch KB2533623 to fix the issue.</p>
+<figure class="align-center">
+<a class="reference internal image-reference" href="../../_images/kernel32_err.png"><img alt="../../_images/kernel32_err.png" src="../../_images/kernel32_err.png" style="width: 80%;" /></a>
+</figure>
+</section>
+<section id="permission-denied-when-running-the-cli-on-linux">
+<h1>Permission denied when running the CLI on Linux<a class="headerlink" href="#permission-denied-when-running-the-cli-on-linux" title="Permalink to this headline"></a></h1>
+<p>Use the <code class="docutils literal notranslate"><span class="pre">chmod</span></code> command to grant execute permission to the executable:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chmod<span class="w"> </span>+x<span class="w"> </span>&lt;absolute<span class="w"> </span>path<span class="w"> </span>to<span class="w"> </span>the<span class="w"> </span>CLI<span class="w"> </span>executable&gt;
+</pre></div>
+</div>
+</section>
+<section id="permission-denied-when-running-the-gui-on-linux">
+<h1>Permission denied when running the GUI on Linux<a class="headerlink" href="#permission-denied-when-running-the-gui-on-linux" title="Permalink to this headline"></a></h1>
+<p>Use the <code class="docutils literal notranslate"><span class="pre">chmod</span></code> command to grant execute permission to the GUI executable:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>chmod<span class="w"> </span>+x<span class="w"> </span>&lt;absolute<span class="w"> </span>path<span class="w"> </span>to<span class="w"> </span>the<span class="w"> </span>GUI<span class="w"> </span>executable&gt;
+</pre></div>
+</div>
+</section>
+<section id="serial-port-not-found-or-permission-denied-on-the-serial-port-on-linux">
+<h1>Serial port not found, or permission denied on the serial port on Linux<a class="headerlink" href="#serial-port-not-found-or-permission-denied-on-the-serial-port-on-linux" title="Permalink to this headline"></a></h1>
+<ol class="arabic simple">
+<li><p>Check that the serial port driver is correctly installed.</p></li>
+<li><p>Use the <code class="docutils literal notranslate"><span class="pre">chmod</span></code> command to modify the permissions of the serial port device.</p></li>
+</ol>
+</section>
+<section id="bk-loader-command-not-found-in-the-macos-terminal">
+<h1>bk_loader: command not found in the macOS terminal<a class="headerlink" href="#bk-loader-command-not-found-in-the-macos-terminal" title="Permalink to this headline"></a></h1>
+<p>This is usually caused by the <code class="docutils literal notranslate"><span class="pre">PATH</span></code> of the current terminal window not having been refreshed:</p>
+<ol class="arabic simple">
+<li><p>Close the current terminal window, open a new one, and run <code class="docutils literal notranslate"><span class="pre">bk_loader</span> <span class="pre">--help</span></code> again.</p></li>
+<li><p>If it still reports <code class="docutils literal notranslate"><span class="pre">command</span> <span class="pre">not</span> <span class="pre">found</span></code>, check whether the symbolic link <code class="docutils literal notranslate"><span class="pre">/usr/local/bin/bk_loader</span></code> exists and whether <code class="docutils literal notranslate"><span class="pre">/usr/local/bin</span></code> is included in <code class="docutils literal notranslate"><span class="pre">PATH</span></code>.</p></li>
+</ol>
+</section>
+<section id="write-permission-denied-operation-not-permitted-when-running-bk-loader-on-macos">
+<h1>write permission denied / Operation not permitted when running bk_loader on macOS<a class="headerlink" href="#write-permission-denied-operation-not-permitted-when-running-bk-loader-on-macos" title="Permalink to this headline"></a></h1>
+<p>Grant your terminal “Full Disk Access”:</p>
+<ol class="arabic simple">
+<li><p>Open <strong>System Settings → Privacy &amp; Security → Full Disk Access</strong>.</p></li>
+<li><p>Click <code class="docutils literal notranslate"><span class="pre">+</span></code> and add the terminal app you are using (Terminal / iTerm2 / VSCode, etc.), then enable the toggle.</p></li>
+<li><p>Close the terminal window, open a new one, and run <code class="docutils literal notranslate"><span class="pre">bk_loader</span></code> again.</p></li>
+</ol>
+</section>
+<section id="how-to-uninstall-the-bk-loader-cli-on-macos">
+<h1>How to uninstall the bk_loader CLI on macOS<a class="headerlink" href="#how-to-uninstall-the-bk-loader-cli-on-macos" title="Permalink to this headline"></a></h1>
+<p>Run the following commands in a terminal:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>sudo<span class="w"> </span>rm<span class="w"> </span>-rf<span class="w"> </span>/usr/local/lib/bk_loader<span class="w"> </span>/usr/local/bin/bk_loader
+sudo<span class="w"> </span>pkgutil<span class="w"> </span>--forget<span class="w"> </span>com.beken.bk_loader
+</pre></div>
+</div>
+</section>
+<section id="flashing-fails-above-2-mbps-on-intel-based-macos">
+<h1>Flashing fails above 2 Mbps on Intel-based macOS<a class="headerlink" href="#flashing-fails-above-2-mbps-on-intel-based-macos" title="Permalink to this headline"></a></h1>
+<ul class="simple">
+<li><p>Intel-based Macs do NOT support flashing baud rates higher than 2 Mbps.</p></li>
+<li><p>Apple Silicon (ARM-based) Macs are not affected by this issue.</p></li>
+</ul>
+<p>When flashing on an Intel Mac with a baud rate above 2 Mbps, you will see
+<code class="docutils literal notranslate"><span class="pre">baudrate</span> <span class="pre">switch</span> <span class="pre">fail</span></code> (and for example <code class="docutils literal notranslate"><span class="pre">set</span> <span class="pre">baudrate</span> <span class="pre">4000000</span> <span class="pre">fail</span></code> when
+4 Mbps is configured). Please lower the flashing baud rate to 2 Mbps or below
+and retry.</p>
+</section>
+
+
+           </div>
+             <div class="articleComments">
+    <p style="text-align:center" id="doc-feedback"></p>
+    
+
+             </div>
+          </div>
+          <footer>
+  
+    <div class="rst-footer-buttons" role="navigation" aria-label="footer navigation">
+      
+        <a href="../../release_notes/release_notes.html" class="btn btn-neutral float-right" title="Release Notes" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right"></span></a>
+      
+      
+        <a href="../faq.html" class="btn btn-neutral float-left" title="Frequently Asked Questions" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left"></span> Previous</a>
+      
+    </div>
+  
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>
+        &copy; Copyright 2020 - 2026 Beken Corporation. Last updated: 2026-05-25 16:11:22 
+
+    </p>
+  </div> 
+
+</footer>
+
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

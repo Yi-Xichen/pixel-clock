@@ -1,0 +1,5 @@
+# 研发/开发模式 UI 功能开关（打包时根据 config_version 写入，运行时从 assets 直接读取）
+inject_key: false
+partition_config_panel: false
+show_version_update: true
+version_check_url: https://dl.bekencorp.com/d/tools/bkfil/version.json?sign=jIvOlBYxV8Zb4xlREWQF0iDvbSMOTB9-PPuQg7BmVT4=:0

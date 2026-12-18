@@ -1,0 +1,9 @@
+App Usage Documentation
+==============================
+
+:link_to_translation:`zh_CN:[中文]`
+
+.. toctree::
+   :maxdepth: 1
+
+   Feature Introduction <features_guide/features_guide>

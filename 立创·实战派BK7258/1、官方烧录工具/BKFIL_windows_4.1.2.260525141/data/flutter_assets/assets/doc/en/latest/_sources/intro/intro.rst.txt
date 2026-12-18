@@ -1,0 +1,34 @@
+Beken Flash Image Loader
+================================================
+
+:link_to_translation:`zh_CN:[中文]`
+
+------------------------
+
+Beken Flash Image Loader (BKFIL) is a tool for programming firmware into Beken integrated circuit chips.
+
+BKFIL supports **Developer mode** and **Factory mode**: Developer mode is for single-device development and debugging (see Quick Start, Usage Examples, Feature Introduction); Factory mode is for production-line batch programming (see Factory Mode).
+
+Main Features
+------------------------
+
+- Program firmware
+- Program OTP
+- Program extended data
+- Erase flash
+- Read flash
+- Read eFuse
+
+Supported Platforms
+------------------------
+
+.. csv-table::
+   :header: "", "windows(win7+)", "macos", "linux"
+   :widths: 10, 10, 10, 10
+
+   "BKFIL(GUI)", "yes", "yes", "yes"
+   "bk_loader(CLI)", "yes", "yes", "yes"
+
+.. note::
+
+   The Linux version only supports Ubuntu 22.04 and later releases. Older versions (such as Ubuntu 20.04, 18.04, etc.) are not supported.
