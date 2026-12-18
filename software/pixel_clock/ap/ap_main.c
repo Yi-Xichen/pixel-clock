@@ -1,4 +1,4 @@
-/* WS25 v2.2. BK7258 AP c3b560f, GPIO25, U22, one GRB pixel.
+/* WS25 v2.3. BK7258 AP c3b560f, GPIO25, U22, one GRB pixel.
  * The four-slot serializer is calibrated while the output stays LOW.
  * Do not extend this IRQ-masked diagnostic to an entire panel.
  */
@@ -16,7 +16,10 @@
 #define PC_PIN GPIO_25
 #define PC_P25 (*(volatile uint32_t *)(uintptr_t)(SOC_AON_GPIO_REG_BASE + 25u*4u))
 #define PC_OUT (1u << 1)
-#define PC_UNSAFE ((1u<<6)|(1u<<3)|(1u<<12))
+/* BK7258 AP gpio_struct.h: bit 0 is sampled input, bit 13 clears
+ * interrupts, bits 14..31 are reserved. Only bits 1..12 are config. */
+#define PC_CFG_MASK 0x1ffeu
+#define PC_UNSAFE ((1u<<2)|(1u<<3)|(1u<<6)|(1u<<12))
 #define PC_SLOTS (24u * 4u)
 #define PC_MIN_NS 302u
 #define PC_MAX_NS 328u
@@ -28,6 +31,8 @@ typedef void (*pc_shift_fn)(const pc_levels *, unsigned);
 typedef struct { pc_shift_fn shift; unsigned spin; } pc_timing;
 static beken_thread_t pc_task;
 static uint32_t pc_low;
+static uint32_t pc_bad_reg;
+static const char *pc_bad_stage;
 
 #ifndef PC_TEST
 static inline uint32_t pc_mask(void)
@@ -94,43 +99,27 @@ static int pc_init(void)
     rc=bk_gpio_set_output_low(PC_PIN);
     if (rc!=BK_OK) return (int)rc;
     uint32_t reg=PC_P25;
-    BK_LOGI(PC_TAG,"WS25V2.2 GPIO unmap=%d cfg=0x%x\r\n",unmap,(unsigned)reg);
-    if (reg & (PC_UNSAFE|PC_OUT)) return -25;
-    /* Ignore input status, never acknowledge a GPIO interrupt by writing 1. */
+    BK_LOGI(PC_TAG,"WS25V2.3 GPIO unmap=%d cfg=0x%x\r\n",unmap,(unsigned)reg);
+    /* Keep the output-only configuration throughout the test. */
     pc_low=reg & ~(1u|(1u<<13));
+    if (reg & (PC_UNSAFE|PC_OUT)) {
+        pc_bad_stage="init";
+        pc_bad_reg=reg;
+        return -25;
+    }
     return 0;
 }
-static int pc_gpio_ready(void)
-{
-    return (PC_P25 & ~(1u|(1u<<13)))==pc_low;
-}
 
-/* The input bit is not meaningful in output-only mode. Enable the input
- * buffer briefly without disabling the LOW driver. Never drive a test HIGH. */
-static int pc_idle_check(void)
+/* Latch the first failing read, including inside the IRQ-masked check.
+ * Report it after restoring interrupts. Never use the disabled input as
+ * evidence of a voltage at the pad. */
+static int pc_gpio_ready(const char *stage)
 {
-    if (!pc_gpio_ready() || (pc_low & (1u<<2))) return -25;
-    int rc=bk_gpio_enable_input(PC_PIN);
-    if (rc!=BK_OK) return rc;
-    unsigned highs=0;
-    for (unsigned i=0;i<8;i++) {
-        rtos_delay_milliseconds(2);
-        uint32_t reg=PC_P25;
-        if ((reg & ~(1u|(1u<<13)))!=(pc_low|(1u<<2))) {
-            rc=-25;
-            break;
-        }
-        highs+=reg & 1u;
-    }
-    int restore=bk_gpio_disable_input(PC_PIN);
-    if (rc || restore!=BK_OK || !pc_gpio_ready()) return -25;
-    BK_LOGI(PC_TAG,"WS25V2.2 IDLE out=0 in_high=%u/8\r\n",highs);
-    if (highs) {
-        /* Avoid driving against another source if the pad reads HIGH. */
-        int off=bk_gpio_disable_output(PC_PIN);
-        BK_LOGE(PC_TAG,"WS25V2.2 idle mismatch, disable output rc=%d\r\n",off);
-        return -26;
-    }
+    if (pc_bad_stage) return 0;
+    uint32_t reg=PC_P25;
+    if (((reg ^ pc_low) & PC_CFG_MASK)==0) return 1;
+    pc_bad_reg=reg;
+    pc_bad_stage=stage;
     return 0;
 }
 
@@ -141,7 +130,7 @@ static unsigned pc_measure(pc_timing mode, unsigned repeats)
     const pc_levels flat={pc_low,pc_low,pc_low,pc_low,pc_low};
     unsigned best=0;
     for (unsigned k=0;k<3;k++) {
-        if (!pc_gpio_ready()) return 0;
+        if (!pc_gpio_ready("measure")) return 0;
         mode.shift(&flat,mode.spin);
         uint64_t start=bk_aon_rtc_get_us();
         for (unsigned n=0;n<repeats;n++) mode.shift(&flat,mode.spin);
@@ -166,11 +155,11 @@ static int pc_tune(pc_timing *mode)
     for (unsigned i=0;i<sizeof(fixed)/sizeof(fixed[0]);i++) {
         *mode=(pc_timing){fixed[i],0};
         ns=pc_measure(*mode,96);
-        if (!i) { BK_LOGI(PC_TAG,"WS25V2.2 FAST slot=%u ns\r\n",ns); }
+        if (!i) { BK_LOGI(PC_TAG,"WS25V2.3 FAST slot=%u ns\r\n",ns); }
         if (!ns) return -10;
         if (!i && ns>PC_MAX_NS) return -11;
         if (pc_in_range(ns)) {
-            BK_LOGI(PC_TAG,"WS25V2.2 PAD n=%u slot=%u ns\r\n",4*i,ns);
+            BK_LOGI(PC_TAG,"WS25V2.3 PAD n=%u slot=%u ns\r\n",4*i,ns);
             return 0;
         }
         if (ns>PC_MAX_NS) break;
@@ -187,7 +176,7 @@ static int pc_tune(pc_timing *mode)
         if (ns<PC_MIN_NS) left=mid+1;
         else right=mid-1;
     }
-    BK_LOGI(PC_TAG,"WS25V2.2 SPIN n=%u slot=%u ns\r\n",mode->spin,ns);
+    BK_LOGI(PC_TAG,"WS25V2.3 SPIN n=%u slot=%u ns\r\n",mode->spin,ns);
     return pc_in_range(ns)?0:-13;
 }
 
@@ -196,17 +185,18 @@ static int pc_send(pc_timing mode, unsigned r, unsigned g, unsigned b, int log_e
     uint32_t high=pc_low|PC_OUT;
     const pc_levels frame={high,pc_low,g?high:pc_low,r?high:pc_low,b?high:pc_low};
     unsigned ns=pc_measure(mode,144);
+    if (pc_bad_stage) return -25;
     if (!pc_in_range(ns)) {
-        BK_LOGE(PC_TAG,"WS25V2.2 DRIFT slot=%u ns\r\n",ns);
+        BK_LOGE(PC_TAG,"WS25V2.3 DRIFT slot=%u ns\r\n",ns);
         return -14;
     }
     uint32_t old=pc_mask();
-    if (!pc_gpio_ready()) { pc_restore(old);return -25; }
+    if (!pc_gpio_ready("send")) { pc_restore(old);return -25; }
     mode.shift(&frame,mode.spin);
     pc_write(pc_low);
     pc_restore(old);
     if (log_estimate) {
-        BK_LOGI(PC_TAG,"WS25V2.2 EST ns 0=%u/%u 1=%u/%u\r\n",ns,3*ns,2*ns,2*ns);
+        BK_LOGI(PC_TAG,"WS25V2.3 EST ns 0=%u/%u 1=%u/%u\r\n",ns,3*ns,2*ns,2*ns);
     }
     return 0;
 }
@@ -225,38 +215,38 @@ static int pc_show(pc_timing *mode, int *voted, unsigned round, const pc_color *
             if (!mode->shift || tries) rc=pc_tune(mode);
             if (!rc) rc=pc_send(*mode,color->r,color->g,color->b,!frames);
             if (!rc || rc==-25) break;
-            if (!pc_gpio_ready()) return -25;
+            if (!pc_gpio_ready("retry")) return -25;
             if (!*voted && tries<2 && rc!=-10) {
                 int vote=bk_pm_module_vote_cpu_freq(PM_DEV_ID_GPIO,PM_CPU_FRQ_320M);
                 *voted=(vote==BK_OK);
-                BK_LOGI(PC_TAG,"WS25V2.2 request 320M rc=%d\r\n",vote);
+                BK_LOGI(PC_TAG,"WS25V2.3 request 320M rc=%d\r\n",vote);
                 rtos_delay_milliseconds(20);
             }
         }
         if (rc) return rc;
         if (!frames) {
             start=bk_aon_rtc_get_us();
-            BK_LOGI(PC_TAG,"WS25V2.2 %u/3 %s\r\n",round,color->name);
+            BK_LOGI(PC_TAG,"WS25V2.3 %u/3 %s\r\n",round,color->name);
         }
         ++frames;
         rtos_delay_milliseconds(10);
     } while (frames<160 && bk_aon_rtc_get_us()-start<1500000u);
-    BK_LOGI(PC_TAG,"WS25V2.2 %s frames=%u\r\n",color->name,frames);
+    BK_LOGI(PC_TAG,"WS25V2.3 %s frames=%u\r\n",color->name,frames);
     return 0;
 }
 
 static int pc_run(int *voted)
 {
     int rc=pc_init();
-    if (rc) { BK_LOGE(PC_TAG,"WS25V2.2 GPIO failed %d\r\n",rc);return rc; }
+    if (rc) { BK_LOGE(PC_TAG,"WS25V2.3 GPIO failed %d\r\n",rc);return rc; }
     pc_timing mode={0};
     static const pc_color tests[]={
         {"RED",8,0,0},{"GREEN",0,8,0},{"BLUE",0,0,8},{"OFF",0,0,0}
     };
+    rtos_delay_milliseconds(500);
     for (unsigned round=1;round<=3;round++) {
-        rc=pc_idle_check();
-        if (rc) return rc;
-        if (round==1) rtos_delay_milliseconds(500);
+        if (!pc_gpio_ready("round")) return -25;
+        BK_LOGI(PC_TAG,"WS25V2.3 OUTPUT ONLY round=%u P25\r\n",round);
         for (unsigned i=0;i<4;i++) {
             rc=pc_show(&mode,voted,round,&tests[i]);
             if (rc) return rc;
@@ -267,15 +257,20 @@ static int pc_run(int *voted)
 static void pc_worker(void *arg)
 {
     (void)arg;
-    BK_LOGI(PC_TAG,"WS25V2.2 START core=%d P25 RTC GRB\r\n",rtos_get_core_id());
+    BK_LOGI(PC_TAG,"WS25V2.3 START core=%d P25 RTC GRB\r\n",rtos_get_core_id());
     int voted=0;
+    pc_bad_stage=NULL;
     int rc=pc_run(&voted);
+    if (pc_bad_stage) {
+        BK_LOGE(PC_TAG,"WS25V2.3 GPIO mismatch stage=%s cfg=0x%x initial=0x%x\r\n",
+                pc_bad_stage,(unsigned)pc_bad_reg,(unsigned)pc_low);
+    }
     if (voted) {
         int release=bk_pm_module_vote_cpu_freq(PM_DEV_ID_GPIO,PM_CPU_FRQ_DEFAULT);
-        if (release!=BK_OK) { BK_LOGE(PC_TAG,"WS25V2.2 release rc=%d\r\n",release); }
+        if (release!=BK_OK) { BK_LOGE(PC_TAG,"WS25V2.3 release rc=%d\r\n",release); }
     }
-    if (rc) { BK_LOGE(PC_TAG,"WS25V2.2 STOP code=%d\r\n",rc); }
-    else { BK_LOGI(PC_TAG,"WS25V2.2 DONE\r\n"); }
+    if (rc) { BK_LOGE(PC_TAG,"WS25V2.3 STOP code=%d\r\n",rc); }
+    else { BK_LOGI(PC_TAG,"WS25V2.3 DONE\r\n"); }
     rtos_delete_thread(NULL);
 }
 int main(void)
@@ -283,6 +278,6 @@ int main(void)
     bk_init();
     int rc=rtos_core0_create_thread(&pc_task,7,
                                    "ws25v2",pc_worker,4096,0);
-    if (rc!=BK_OK) { BK_LOGE(PC_TAG,"WS25V2.2 thread failed %d\r\n",rc);return 1; }
+    if (rc!=BK_OK) { BK_LOGE(PC_TAG,"WS25V2.3 thread failed %d\r\n",rc);return 1; }
     return 0;
 }
