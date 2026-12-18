@@ -1,8 +1,7 @@
-/* WS25 v2.3. BK7258 AP c3b560f, GPIO25, U22, one GRB pixel.
- * The four-slot serializer is calibrated while the output stays LOW.
- * Do not extend this IRQ-masked diagnostic to an entire panel.
- */
+/* BK7258 AP, P25 through U22 to the WS2812B DIN. The 24-bit writer
+ * is calibrated at LOW. Interrupts resume between groups of four LEDs. */
 #include <stdint.h>
+#ifndef PC_TEST
 #include <os/os.h>
 #include <components/system.h>
 #include "bk_private/bk_init.h"
@@ -11,8 +10,18 @@
 #include <driver/aon_rtc.h>
 #include <soc/soc.h>
 #include <modules/pm.h>
+#endif
 
-#define PC_TAG "ws25v2"
+#include "matrix.h"
+
+#define PC_TAG "matrix"
+#define PC_LAYOUT COLUMN_SNAKE
+#define PC_BRIGHTNESS 100u
+#define PC_GROUP 4u
+#define PC_GROUP_LIMIT_US 200u
+#if MATRIX_COUNT % PC_GROUP
+#error "Incomplete LED group"
+#endif
 #define PC_PIN GPIO_25
 #define PC_P25 (*(volatile uint32_t *)(uintptr_t)(SOC_AON_GPIO_REG_BASE + 25u*4u))
 #define PC_OUT (1u << 1)
@@ -25,11 +34,11 @@
 #define PC_MAX_NS 328u
 #define PC_MAX_SPIN 64u
 
-/* One selectable bit per byte, so a channel can only be 0 or 8. */
-typedef struct { uint32_t high, low, green, red, blue; } pc_levels;
-typedef void (*pc_shift_fn)(const pc_levels *, unsigned);
+static matrix_t panel={.layout=PC_LAYOUT,.brightness=PC_BRIGHTNESS};
+static uint32_t wire[MATRIX_COUNT];
+typedef void (*pc_shift_fn)(uint32_t, uint32_t, uint32_t, unsigned);
 typedef struct { pc_shift_fn shift; unsigned spin; } pc_timing;
-static beken_thread_t pc_task;
+
 static uint32_t pc_low;
 static uint32_t pc_bad_reg;
 static const char *pc_bad_stage;
@@ -47,35 +56,32 @@ static inline void pc_restore(uint32_t old)
 }
 static inline void pc_write(uint32_t v) { PC_P25=v; }
 
-/* Each bit is HLLL (0) or HHLL (1). All values stay in registers for
- * the entire frame. Only bit 3 in each MSB-first byte can be set.
- * The assembler expands .rept at build time. No table reads, decisions
- * or branches between bits. The optional delay loop is identical in
- * every slot, and its counter always starts at one or more. */
+/* Four stores per bit: HLLL or HHLL. Extract the next GRB bit without
+ * data-dependent branches. Place it on the GPIO output bit only.
+ * For calibration both levels equal LOW and the GRB word is zero. */
 #define PC_SLOT(value, pad) "str.w %[" #value "], [%[port]]\n\t" pad
-#define PC_BIT(value, pad) \
-    PC_SLOT(hi, pad) PC_SLOT(value, pad) PC_SLOT(lo, pad) PC_SLOT(lo, pad)
-#define PC_BYTE(channel, pad) \
-    ".rept 4\n\t" PC_BIT(lo, pad) ".endr\n\t" \
-    PC_BIT(channel, pad) \
-    ".rept 3\n\t" PC_BIT(lo, pad) ".endr\n\t"
-#define PC_DELAY "mov.w %[d], %[spin]\n\t" \
-                 "1: subs.n %[d], %[d], #1\n\t" "bne.n 1b\n\t"
+#define PC_BIT(pad) \
+    PC_SLOT(hi, pad) \
+    "lsr.w %[tmp], %[data], #31\n\t" \
+    "orr.w %[tmp], %[lo], %[tmp], lsl #1\n\t" \
+    PC_SLOT(tmp, pad) PC_SLOT(lo, pad) \
+    "lsl.w %[data], %[data], #1\n\t" \
+    PC_SLOT(lo, pad)
+#define PC_DELAY "mov.w %[tmp], %[spin]\n\t" \
+                 "1: subs.n %[tmp], %[tmp], #1\n\t" "bne.n 1b\n\t"
 
 #ifndef __IRAM_SEC
 #define __IRAM_SEC
 #endif
 #define PC_WRITER(name, pad) \
     __IRAM_SEC __attribute__((noinline)) \
-    static void name(const pc_levels *p, unsigned count) \
+    static void name(uint32_t word, uint32_t high, uint32_t low, unsigned count) \
     { \
-        unsigned delay; \
+        uint32_t scratch; \
         __asm volatile( \
-            ".balign 4\n\t" \
-            PC_BYTE(green, pad) PC_BYTE(red, pad) PC_BYTE(blue, pad) \
-            : [d] "=&l"(delay) \
-            : [port] "r"(&PC_P25), [hi] "r"(p->high), [lo] "r"(p->low), \
-              [green] "r"(p->green), [red] "r"(p->red), [blue] "r"(p->blue), \
+            ".balign 4\n\t.rept 24\n\t" PC_BIT(pad) ".endr\n\t" \
+            : [tmp] "=&l"(scratch), [data] "+&r"(word) \
+            : [port] "r"(&PC_P25), [hi] "r"(high), [lo] "r"(low), \
               [spin] "r"(count) \
             : "cc", "memory"); \
     }
@@ -84,14 +90,17 @@ PC_WRITER(pc_pad4, ".rept 4\n\tnop\n\t.endr\n\t")
 PC_WRITER(pc_pad8, ".rept 8\n\tnop\n\t.endr\n\t")
 PC_WRITER(pc_spin, PC_DELAY)
 #else
-#include "pc_mock.h"
+#include "../tests/mock_sdk.h"
 #endif
+
+static beken_thread_t pc_task;
 
 static int pc_init(void)
 {
     bk_err_t rc=bk_gpio_driver_init();
     if (rc!=BK_OK) return (int)rc;
     int unmap=(int)gpio_dev_unmap(PC_PIN);
+    if (unmap!=BK_OK) { BK_LOGE(PC_TAG,"MATRIX3 unmap rc=%d\r\n",unmap);return unmap; }
     gpio_config_t cfg={.io_mode=GPIO_OUTPUT_ENABLE,.pull_mode=GPIO_PULL_DISABLE,
                        .func_mode=GPIO_SECOND_FUNC_DISABLE};
     rc=bk_gpio_set_config(PC_PIN,&cfg);
@@ -99,7 +108,7 @@ static int pc_init(void)
     rc=bk_gpio_set_output_low(PC_PIN);
     if (rc!=BK_OK) return (int)rc;
     uint32_t reg=PC_P25;
-    BK_LOGI(PC_TAG,"WS25V2.3 GPIO unmap=%d cfg=0x%x\r\n",unmap,(unsigned)reg);
+    BK_LOGI(PC_TAG,"MATRIX3 GPIO unmap=%d cfg=0x%x\r\n",unmap,(unsigned)reg);
     /* Keep the output-only configuration throughout the test. */
     pc_low=reg & ~(1u|(1u<<13));
     if (reg & (PC_UNSAFE|PC_OUT)) {
@@ -113,7 +122,7 @@ static int pc_init(void)
 /* Latch the first failing read, including inside the IRQ-masked check.
  * Report it after restoring interrupts. Never use the disabled input as
  * evidence of a voltage at the pad. */
-static int pc_gpio_ready(const char *stage)
+static inline int pc_gpio_ready(const char *stage)
 {
     if (pc_bad_stage) return 0;
     uint32_t reg=PC_P25;
@@ -123,17 +132,16 @@ static int pc_gpio_ready(const char *stage)
     return 0;
 }
 
-/* Time many complete frames with interrupts enabled and P25 held LOW.
+/* Time many single-pixel writes with interrupts enabled and P25 held LOW.
  * This includes call overhead and is only an estimate of the slot width. */
 static unsigned pc_measure(pc_timing mode, unsigned repeats)
 {
-    const pc_levels flat={pc_low,pc_low,pc_low,pc_low,pc_low};
     unsigned best=0;
     for (unsigned k=0;k<3;k++) {
         if (!pc_gpio_ready("measure")) return 0;
-        mode.shift(&flat,mode.spin);
+        mode.shift(0,pc_low,pc_low,mode.spin);
         uint64_t start=bk_aon_rtc_get_us();
-        for (unsigned n=0;n<repeats;n++) mode.shift(&flat,mode.spin);
+        for (unsigned n=0;n<repeats;n++) mode.shift(0,pc_low,pc_low,mode.spin);
         uint64_t us=bk_aon_rtc_get_us()-start;
         if (us<50u || us>100000u) continue;
         unsigned slots=repeats*PC_SLOTS;
@@ -155,11 +163,11 @@ static int pc_tune(pc_timing *mode)
     for (unsigned i=0;i<sizeof(fixed)/sizeof(fixed[0]);i++) {
         *mode=(pc_timing){fixed[i],0};
         ns=pc_measure(*mode,96);
-        if (!i) { BK_LOGI(PC_TAG,"WS25V2.3 FAST slot=%u ns\r\n",ns); }
+        if (!i) { BK_LOGI(PC_TAG,"MATRIX3 FAST slot=%u ns\r\n",ns); }
         if (!ns) return -10;
         if (!i && ns>PC_MAX_NS) return -11;
         if (pc_in_range(ns)) {
-            BK_LOGI(PC_TAG,"WS25V2.3 PAD n=%u slot=%u ns\r\n",4*i,ns);
+            BK_LOGI(PC_TAG,"MATRIX3 PAD n=%u slot=%u ns\r\n",4*i,ns);
             return 0;
         }
         if (ns>PC_MAX_NS) break;
@@ -176,108 +184,169 @@ static int pc_tune(pc_timing *mode)
         if (ns<PC_MIN_NS) left=mid+1;
         else right=mid-1;
     }
-    BK_LOGI(PC_TAG,"WS25V2.3 SPIN n=%u slot=%u ns\r\n",mode->spin,ns);
+    BK_LOGI(PC_TAG,"MATRIX3 SPIN n=%u slot=%u ns\r\n",mode->spin,ns);
     return pc_in_range(ns)?0:-13;
 }
 
-static int pc_send(pc_timing mode, unsigned r, unsigned g, unsigned b, int log_estimate)
+/* Four pixels take about 120 us. Leave the output LOW at every boundary.
+ * The RTC can flag large interruptions, but cannot resolve individual bits.
+ * Never resume a suspected split frame at the next LED. */
+#ifndef PC_TEST
+__IRAM_SEC
+#endif
+static int pc_stream(pc_timing mode)
 {
-    uint32_t high=pc_low|PC_OUT;
-    const pc_levels frame={high,pc_low,g?high:pc_low,r?high:pc_low,b?high:pc_low};
-    unsigned ns=pc_measure(mode,144);
-    if (pc_bad_stage) return -25;
-    if (!pc_in_range(ns)) {
-        BK_LOGE(PC_TAG,"WS25V2.3 DRIFT slot=%u ns\r\n",ns);
-        return -14;
-    }
-    uint32_t old=pc_mask();
-    if (!pc_gpio_ready("send")) { pc_restore(old);return -25; }
-    mode.shift(&frame,mode.spin);
-    pc_write(pc_low);
-    pc_restore(old);
-    if (log_estimate) {
-        BK_LOGI(PC_TAG,"WS25V2.3 EST ns 0=%u/%u 1=%u/%u\r\n",ns,3*ns,2*ns,2*ns);
+    uint64_t stamp=bk_aon_rtc_get_us();
+    const uint32_t hi=pc_low|PC_OUT;
+    for (unsigned base=0;base<MATRIX_COUNT;base+=PC_GROUP) {
+        uint32_t old=pc_mask();
+        if (!pc_gpio_ready("send")) {
+            pc_restore(old);
+            return -25;
+        }
+        for (unsigned n=0;n<PC_GROUP;n++)
+            mode.shift(wire[base+n],hi,pc_low,mode.spin);
+        pc_write(pc_low);
+        pc_restore(old);
+        uint64_t now=bk_aon_rtc_get_us();
+        if (now-stamp>PC_GROUP_LIMIT_US) return -15;
+        stamp=now;
     }
     return 0;
 }
 
-typedef struct { const char *name; unsigned r,g,b; } pc_color;
-
-/* Repeat only the first pixel. Each frame has its own LOW-only preflight
- * and latch gap. No extra GPIO transitions or long IRQ-masked bursts. */
-static int pc_show(pc_timing *mode, int *voted, unsigned round, const pc_color *color)
+static unsigned retries;
+static int pc_present(pc_timing *mode)
 {
-    uint64_t start=0;
-    unsigned frames=0;
-    do {
-        int rc=0;
-        for (unsigned tries=0;tries<3;tries++) {
-            if (!mode->shift || tries) rc=pc_tune(mode);
-            if (!rc) rc=pc_send(*mode,color->r,color->g,color->b,!frames);
-            if (!rc || rc==-25) break;
-            if (!pc_gpio_ready("retry")) return -25;
-            if (!*voted && tries<2 && rc!=-10) {
-                int vote=bk_pm_module_vote_cpu_freq(PM_DEV_ID_GPIO,PM_CPU_FRQ_320M);
-                *voted=(vote==BK_OK);
-                BK_LOGI(PC_TAG,"WS25V2.3 request 320M rc=%d\r\n",vote);
-                rtos_delay_milliseconds(20);
-            }
+    matrix_encode(&panel,wire);
+    int rc=-10;
+    for (unsigned attempt=0;attempt<5;attempt++) {
+        if (attempt) ++retries;
+        rtos_delay_milliseconds(2); /* reset/latch also before restarting at LED 1 */
+        if (!mode->shift) {
+            rc=pc_tune(mode);
+            if (pc_bad_stage) return -25;
+            if (rc) { mode->shift=NULL; continue; }
         }
-        if (rc) return rc;
-        if (!frames) {
-            start=bk_aon_rtc_get_us();
-            BK_LOGI(PC_TAG,"WS25V2.3 %u/3 %s\r\n",round,color->name);
+        unsigned ns=pc_measure(*mode,64);
+        if (pc_bad_stage) return -25;
+        if (!pc_in_range(ns)) {
+            rc=ns ? -14 : -10;
+            mode->shift=NULL;
+            continue;
         }
-        ++frames;
-        rtos_delay_milliseconds(10);
-    } while (frames<160 && bk_aon_rtc_get_us()-start<1500000u);
-    BK_LOGI(PC_TAG,"WS25V2.3 %s frames=%u\r\n",color->name,frames);
-    return 0;
+        rc=pc_stream(*mode);
+        if (rc!=-15) return rc;
+    }
+    return rc;
 }
 
-static int pc_run(int *voted)
+/* The first three colors and the chase address physical LEDs directly,
+ * independent of row/column order. Hold at the first two possible bends. */
+static int pc_scan(pc_timing *mode)
 {
-    int rc=pc_init();
-    if (rc) { BK_LOGE(PC_TAG,"WS25V2.3 GPIO failed %d\r\n",rc);return rc; }
-    pc_timing mode={0};
-    static const pc_color tests[]={
-        {"RED",8,0,0},{"GREEN",0,8,0},{"BLUE",0,0,8},{"OFF",0,0,0}
+    static const struct {const char *name; unsigned r,g,b;} test[]={
+        {"CLEAR",0,0,0},{"RED",8,0,0},{"GREEN",0,8,0},{"BLUE",0,0,8},{"OFF",0,0,0}
     };
-    rtos_delay_milliseconds(500);
-    for (unsigned round=1;round<=3;round++) {
-        if (!pc_gpio_ready("round")) return -25;
-        BK_LOGI(PC_TAG,"WS25V2.3 OUTPUT ONLY round=%u P25\r\n",round);
-        for (unsigned i=0;i<4;i++) {
-            rc=pc_show(&mode,voted,round,&tests[i]);
-            if (rc) return rc;
-        }
+    matrix_clear(&panel);
+    for (unsigned i=0;i<sizeof(test)/sizeof(test[0]);i++) {
+        matrix_set_led(&panel,0,test[i].r,test[i].g,test[i].b);
+        int rc=pc_present(mode);
+        if (rc) return rc;
+        BK_LOGI(PC_TAG,"MATRIX3 LED 1 %s\r\n",test[i].name);
+        rtos_delay_milliseconds(1000);
     }
-    return 0;
+    for (unsigned n=1;n<=MATRIX_COUNT;n++) {
+        int mark=n==1 || n==8 || n==9 || n==32 || n==33 || n==MATRIX_COUNT;
+        matrix_clear(&panel);
+        matrix_set_led(&panel,n-1,mark?8:0,mark?0:6,0);
+        int rc=pc_present(mode);
+        if (rc) return rc;
+        if (mark || n%32==0) {
+            BK_LOGI(PC_TAG,"MATRIX3 CHASE %u/256 retries=%u\r\n",n,retries);
+        }
+        rtos_delay_milliseconds(mark?900:65);
+    }
+    matrix_clear(&panel);
+    return pc_present(mode);
 }
+
+static int pc_vote(int *voted)
+{
+    if (*voted) return 0;
+    int rc=bk_pm_module_vote_cpu_freq(PM_DEV_ID_GPIO,PM_CPU_FRQ_320M);
+    if (rc==BK_OK) {
+        *voted=1;
+        rtos_delay_milliseconds(20);
+    }
+    return rc;
+}
+
+static int pc_release(int *voted)
+{
+    if (!*voted) return 0;
+    int rc=bk_pm_module_vote_cpu_freq(PM_DEV_ID_GPIO,PM_CPU_FRQ_DEFAULT);
+    if (rc==BK_OK) *voted=0;
+    else { BK_LOGE(PC_TAG,"MATRIX3 release rc=%d\r\n",rc); }
+    return rc;
+}
+
+/* Demonstration only. No network, credentials, or assumed wall-clock time.
+ * Measure elapsed time so rendering cost does not accumulate as clock drift. */
+static int pc_demo(pc_timing *mode, int *voted)
+{
+    const uint64_t start=bk_aon_rtc_get_us();
+    uint32_t previous=86400u;
+    BK_LOGI(PC_TAG,"MATRIX3 DEMO 12:34 top-left layout=%u, no time sync\r\n",
+            (unsigned)panel.layout);
+    while (1) {
+        uint64_t elapsed=(bk_aon_rtc_get_us()-start)/1000000u;
+        unsigned now=(unsigned)((elapsed+12u*3600u+34u*60u)%86400u);
+        if (previous!=now) {
+            matrix_clock(&panel,now);
+            int rc=pc_vote(voted);
+            if (rc) return rc;
+            rc=pc_present(mode);
+            if (rc) return rc;
+            rc=pc_release(voted);
+            if (rc) return rc;
+            if (previous/60u!=now/60u) {
+                BK_LOGI(PC_TAG,"MATRIX3 HH=%u MM=%u retries=%u\r\n",
+                        now/3600u,(now/60u)%60u,retries);
+            }
+            previous=now;
+        }
+        rtos_delay_milliseconds(50);
+    }
+}
+
 static void pc_worker(void *arg)
 {
     (void)arg;
-    BK_LOGI(PC_TAG,"WS25V2.3 START core=%d P25 RTC GRB\r\n",rtos_get_core_id());
+    BK_LOGI(PC_TAG,"MATRIX3 START P25 32x8 GRB limit=%u budget=%u\r\n",
+            MATRIX_MAX_LEVEL,MATRIX_BUDGET);
+    pc_timing mode={0};
     int voted=0;
-    pc_bad_stage=NULL;
-    int rc=pc_run(&voted);
+    int rc=pc_init();
+    if (!rc) {
+        rtos_delay_milliseconds(500);
+        rc=pc_vote(&voted);
+    }
+    if (!rc) rc=pc_scan(&mode);
+    if (!rc) rc=pc_demo(&mode,&voted);
     if (pc_bad_stage) {
-        BK_LOGE(PC_TAG,"WS25V2.3 GPIO mismatch stage=%s cfg=0x%x initial=0x%x\r\n",
+        BK_LOGE(PC_TAG,"MATRIX3 GPIO mismatch stage=%s cfg=0x%x initial=0x%x\r\n",
                 pc_bad_stage,(unsigned)pc_bad_reg,(unsigned)pc_low);
     }
-    if (voted) {
-        int release=bk_pm_module_vote_cpu_freq(PM_DEV_ID_GPIO,PM_CPU_FRQ_DEFAULT);
-        if (release!=BK_OK) { BK_LOGE(PC_TAG,"WS25V2.3 release rc=%d\r\n",release); }
-    }
-    if (rc) { BK_LOGE(PC_TAG,"WS25V2.3 STOP code=%d\r\n",rc); }
-    else { BK_LOGI(PC_TAG,"WS25V2.3 DONE\r\n"); }
+    pc_release(&voted);
+    BK_LOGE(PC_TAG,"MATRIX3 STOP code=%d retries=%u\r\n",rc,retries);
     rtos_delete_thread(NULL);
 }
+
 int main(void)
 {
     bk_init();
-    int rc=rtos_core0_create_thread(&pc_task,7,
-                                   "ws25v2",pc_worker,4096,0);
-    if (rc!=BK_OK) { BK_LOGE(PC_TAG,"WS25V2.3 thread failed %d\r\n",rc);return 1; }
+    int rc=rtos_core0_create_thread(&pc_task,7,"matrix",pc_worker,4096,0);
+    if (rc!=BK_OK) { BK_LOGE(PC_TAG,"MATRIX3 thread failed %d\r\n",rc);return 1; }
     return 0;
 }
