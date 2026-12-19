@@ -1,5 +1,7 @@
 /* A single HTTP client, only on the SoftAP interface, before STA starts. */
+#include <stdio.h>
 #include <os/os.h>
+#include <components/event.h>
 #include <components/system.h>
 #include <modules/wifi.h>
 #include <components/netif.h>
@@ -7,6 +9,7 @@
 #include <lwip/sockets.h>
 #include <lwip/inet.h>
 #include "portal_form.h"
+#include "nearby.h"
 #include "../build/private/wifi_local.h"
 
 #define TAG_PORTAL "setup"
@@ -19,6 +22,60 @@ static const char headers[]="Content-Type: text/html; charset=utf-8\r\n"
     "Cache-Control: no-store\r\nX-Frame-Options: DENY\r\n"
     "Referrer-Policy: same-origin\r\nConnection: close\r\n\r\n";
 static char request[3072];
+
+/* Only the network worker touches the list. The event runs on another
+ * task, so it only signals completion and never borrows stack pointers. */
+static pc_nearby nearby;
+static unsigned scan_done;
+
+static bk_err_t on_scan_done(void *arg,event_module_t module,int id,void *data)
+{
+    (void)arg;
+    (void)module;
+    (void)id;
+    (void)data;
+    __atomic_store_n(&scan_done,1u,__ATOMIC_RELEASE);
+    return BK_OK;
+}
+
+static void scan_before_ap(void)
+{
+    nearby.count=0;
+    __atomic_store_n(&scan_done,0u,__ATOMIC_RELEASE);
+    int rc=bk_event_register_cb(EVENT_MOD_WIFI,EVENT_WIFI_SCAN_DONE,on_scan_done,NULL);
+    if (rc!=BK_OK) {
+        BK_LOGW(TAG_PORTAL,"CLOCK5.1 scan event rc=%d\r\n",rc);
+        return;
+    }
+    wifi_scan_config_t config={0};
+    rc=bk_wifi_scan_start(&config);
+    if (rc==BK_OK) {
+        uint64_t start=bk_aon_rtc_get_us();
+        while (!__atomic_load_n(&scan_done,__ATOMIC_ACQUIRE) &&
+               bk_aon_rtc_get_us()-start<6000000ULL)
+            rtos_delay_milliseconds(50);
+        if (__atomic_load_n(&scan_done,__ATOMIC_ACQUIRE)) {
+            wifi_scan_result_t result={0};
+            rc=bk_wifi_scan_get_result(&result);
+            if (rc==BK_OK) {
+                for (int i=0;result.aps && i<result.ap_num;i++) {
+                    const wifi_scan_ap_info_t *ap=&result.aps[i];
+                    if (ap->channel<1 || ap->channel>14 ||
+                        ap->security<WIFI_SECURITY_WPA_TKIP ||
+                        ap->security>WIFI_SECURITY_WPA3_WPA2_MIXED) continue;
+                    pc_nearby_add(&nearby,ap->ssid,ap->rssi);
+                }
+                bk_wifi_scan_free_result(&result);
+            }
+        } else {
+            BK_LOGW(TAG_PORTAL,"CLOCK5.1 scan timed out, manual entry available\r\n");
+        }
+    }
+    bk_event_unregister_cb(EVENT_MOD_WIFI,EVENT_WIFI_SCAN_DONE,on_scan_done);
+    bk_wifi_scan_stop();
+    BK_LOGI(TAG_PORTAL,"CLOCK5.1 scan rc=%d networks=%u\r\n",rc,nearby.count);
+}
+
 
 static int timeout_fd(int fd,int opt)
 {
@@ -39,6 +96,26 @@ static void send_text(int fd,const char *text)
         left-=(size_t)n;
         text+=n;
     }
+}
+
+static void send_networks(int fd)
+{
+    if (!nearby.count) {
+        send_text(fd,"<small>未找到可选网络，请手动输入 Wi-Fi 名称。</small>");
+        return;
+    }
+    send_text(fd,"<label for=\"nearby\">附近的 Wi-Fi</label>"
+                 "<select id=\"nearby\" onchange=\"document.getElementById('ssid').value=this.value\">"
+                 "<option value=\"\">请选择网络，或在下方手动输入</option>");
+    for (unsigned i=0;i<nearby.count;i++) {
+        const pc_network *net=&nearby.items[i];
+        char name[PC_ESCAPED_SIZE], row[2*PC_ESCAPED_SIZE+80];
+        pc_escape_name(name,net->ssid);
+        const char *signal=net->rssi>=-60 ? "强" : net->rssi>=-75 ? "中" : "弱";
+        int n=snprintf(row,sizeof(row),"<option value=\"%s\">%s · %s</option>",name,name,signal);
+        if (n>0 && (size_t)n<sizeof(row)) send_text(fd,row);
+    }
+    send_text(fd,"</select>");
 }
 
 static enum pc_result serve(int fd,pc_wifi *pending,int saved,uint64_t until)
@@ -68,6 +145,8 @@ static enum pc_result serve(int fd,pc_wifi *pending,int saved,uint64_t until)
             send_text(fd,ok);
             send_text(fd,headers);
             send_text(fd,page_start);
+            send_networks(fd);
+            send_text(fd,page_fields);
             if (saved) send_text(fd,page_saved);
             send_text(fd,page_end);
             return PC_TIMEOUT; /* keep accepting */
@@ -109,7 +188,7 @@ static enum pc_result listen_http(pc_wifi *pending,int saved)
         return PC_ERROR;
     }
     pc_setup_ready();
-    BK_LOGI(TAG_PORTAL,"CLOCK5 AP " PC_AP_NAME " http://" PC_AP_IP "/ 120s\r\n");
+    BK_LOGI(TAG_PORTAL,"CLOCK5.1 AP OPEN " PC_AP_NAME " http://" PC_AP_IP "/ 120s\r\n");
     uint64_t until=bk_aon_rtc_get_us()+PC_WINDOW_US;
     enum pc_result result=PC_TIMEOUT;
     while (bk_aon_rtc_get_us()<until) {
@@ -133,13 +212,14 @@ static enum pc_result listen_http(pc_wifi *pending,int saved)
 
 enum pc_result pc_portal(pc_wifi *pending,int saved)
 {
+    scan_before_ap();
     netif_ip4_config_t ip={.ip=PC_AP_IP,.mask="255.255.255.0",
                             .gateway=PC_AP_IP,.dns=PC_AP_IP};
     wifi_ap_config_t cfg=WIFI_DEFAULT_AP_CONFIG();
     memcpy(cfg.ssid,PC_AP_NAME,sizeof(PC_AP_NAME));
-    memcpy(cfg.password,pc_setup_key,sizeof(pc_setup_key));
+    memset(cfg.password,0,sizeof(cfg.password));
     cfg.channel=6;
-    cfg.security=WIFI_SECURITY_WPA2_AES;
+    cfg.security=WIFI_SECURITY_NONE;
     cfg.max_con=1;
     cfg.disable_dns_server=1;
     int rc=bk_netif_set_ip4_config(NETIF_IF_AP,&ip);

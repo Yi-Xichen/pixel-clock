@@ -65,7 +65,8 @@ build_firmware() {
         fail "编译失败，请查看 $root/$app/build.log，勿烧录上一次的固件。"
     fi
     [[ -s "$bin" ]] || fail "未找到完整固件，请检查 $root/$app/build.log。"
-    python3 "$root/tools/pixel_wifi.py" --show
+    printf '\n手机连接免密热点 PixelClock-Setup，浏览器打开 http://192.168.4.1/\n'
+    printf '配网时路由器密码会明文传输，请在可信环境中操作。\n'
     printf '\n编译完成，固件路径如下\n%s\n' "$bin"
 }
 
