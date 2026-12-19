@@ -1,5 +1,5 @@
 /* Host-only GPIO/RTC model for test_transport.c. No board I/O.
- * Inject a slow slot, an interrupted frame and a pin reassignment.
+ * Inject a slow slot, a pending interrupt and a pin reassignment.
  * Timing here is synthetic and cannot establish physical pulse widths. */
 #include <assert.h>
 #define BK_LOGW(tag,...) printf(__VA_ARGS__)
@@ -15,17 +15,19 @@ typedef struct {int io_mode,pull_mode,func_mode;} gpio_config_t;
 #include <stdio.h>
 #include <string.h>
 #undef PC_P25
-static unsigned fake_reg=0x30101,mask,boost,freeze,frames,group,pixels,overruns,fault,slow,requests,releases;
+static unsigned fake_reg=0x30101,mask,boost,freeze,frames,group,pixels,pending_irq,delivered_irq,fault,slow,requests,releases;
 static uint64_t now,prev;
 static unsigned display_ticks;
 #define PC_P25 fake_reg
 static uint32_t pc_mask(void){assert(!mask && !group);mask=1;return 0;}
 static void pc_restore(uint32_t saved){
     assert(mask && !saved);mask=0;
-    if(group)assert(group==4);
+    if(!fault)assert(group==MATRIX_COUNT);
     group=0;
-    if(overruns && pixels==12){now+=370000;overruns--;}
-    if(fault)fake_reg|=64;
+    if(pending_irq){
+        assert(pixels==MATRIX_COUNT);
+        pending_irq=0; delivered_irq++; now+=370000;
+    }
 }
 static void pc_write(uint32_t w){fake_reg=w;}
 int bk_gpio_driver_init(void){return 0;}
@@ -62,6 +64,7 @@ static void pc_fast(uint32_t word,uint32_t hi,uint32_t lo,unsigned spin){
     prev=now;
     assert(pixels<256 && word==wire[pixels]);
     pixels++;group++;
+    if(fault && pixels==4)fake_reg|=64;
     if(pixels==256)frames++;
 }
 #define pc_pad4 pc_fast

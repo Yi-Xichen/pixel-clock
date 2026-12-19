@@ -1,5 +1,5 @@
 /* BK7258 AP, P25 through U22 to the WS2812B DIN. The 24-bit writer
- * is calibrated at LOW. Interrupts resume between groups of four LEDs. */
+ * is calibrated at LOW. Local interrupts resume after the final pixel. */
 #include <stdint.h>
 #ifndef PC_TEST
 #include <os/os.h>
@@ -18,11 +18,6 @@
 #define PC_TAG "matrix"
 #define PC_LAYOUT COLUMN_SNAKE
 #define PC_BRIGHTNESS 100u
-#define PC_GROUP 4u
-#define PC_GROUP_LIMIT_US 200u
-#if MATRIX_COUNT % PC_GROUP
-#error "Incomplete LED group"
-#endif
 #define PC_PIN GPIO_25
 #define PC_P25 (*(volatile uint32_t *)(uintptr_t)(SOC_AON_GPIO_REG_BASE + 25u*4u))
 #define PC_OUT (1u << 1)
@@ -189,30 +184,24 @@ static int pc_tune(pc_timing *mode)
     return pc_in_range(ns)?0:-13;
 }
 
-/* Four pixels take about 120 us. Leave the output LOW at every boundary.
- * The RTC can flag large interruptions, but cannot resolve individual bits.
- * Never resume a suspected split frame at the next LED. */
+/* At 800 kbit/s the 256-pixel payload takes about 7.68 ms.
+ * Keep the reset, calibration and logging outside this local IRQ mask. */
 #ifndef PC_TEST
 __IRAM_SEC
 #endif
 static int pc_stream(pc_timing mode)
 {
-    uint64_t stamp=bk_aon_rtc_get_us();
     const uint32_t hi=pc_low|PC_OUT;
-    for (unsigned base=0;base<MATRIX_COUNT;base+=PC_GROUP) {
-        uint32_t old=pc_mask();
+    uint32_t old=pc_mask();
+    for (unsigned i=0;i<MATRIX_COUNT;i++) {
         if (!pc_gpio_ready("send")) {
             pc_restore(old);
             return -25;
         }
-        for (unsigned n=0;n<PC_GROUP;n++)
-            mode.shift(wire[base+n],hi,pc_low,mode.spin);
-        pc_write(pc_low);
-        pc_restore(old);
-        uint64_t now=bk_aon_rtc_get_us();
-        if (now-stamp>PC_GROUP_LIMIT_US) return -15;
-        stamp=now;
+        mode.shift(wire[i],hi,pc_low,mode.spin);
     }
+    pc_write(pc_low);
+    pc_restore(old);
     return 0;
 }
 
@@ -236,8 +225,7 @@ static int pc_present(pc_timing *mode)
             mode->shift=NULL;
             continue;
         }
-        rc=pc_stream(*mode);
-        if (rc!=-15) return rc;
+        return pc_stream(*mode);
     }
     return rc;
 }
@@ -344,8 +332,7 @@ static int pc_display(pc_timing *mode, int *voted)
             if (release) return release;
             if (rc==-25) return rc;
             if (rc) {
-                /* Wi-Fi traffic can interrupt a burst. Keep the last time
-                 * sample and retry the full display, even while offline. */
+                /* Recalibrate before the next display attempt. */
                 BK_LOGW(PC_TAG,"CLOCK5.2 display retry rc=%d\r\n",rc);
                 previous=PC_UNSYNCED+1u;
                 mode->shift=NULL;
@@ -366,7 +353,7 @@ static int pc_display(pc_timing *mode, int *voted)
 static void pc_worker(void *arg)
 {
     (void)arg;
-    BK_LOGI(PC_TAG,"CLOCK5.2 START P25 32x8 GRB limit=%u budget=%u\r\n",
+    BK_LOGI(PC_TAG,"CLOCK5.3 START P25 continuous 32x8 GRB limit=%u budget=%u\r\n",
             MATRIX_MAX_LEVEL,MATRIX_BUDGET);
     pc_timing mode={0};
     int voted=0;

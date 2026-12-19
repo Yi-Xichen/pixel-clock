@@ -49,10 +49,9 @@ int main(void)
     pc_set_brightness(50);
     assert(brightness==50);
     assert(!pc_vote(&voted));
-    overruns=1;
-    assert(!pc_present(&mode) && frames==1 && retries==1 && !mask);
-    overruns=5;
-    assert(pc_present(&mode)==-15 && frames==1 && !mask);
+    pending_irq=1;
+    assert(!pc_present(&mode) && frames==1 && !retries && !mask);
+    assert(!pending_irq && delivered_irq==1);
     freeze=1;
     assert(pc_present(&mode)==-10 && !mask);
     freeze=0; slow=1;
@@ -63,5 +62,5 @@ int main(void)
     assert(pc_display(&mode,&voted)==-25 && !mask && pixels==4);
     assert(panel.brightness==50 && frames>=before+3 && !strcmp(pc_bad_stage,"send"));
     assert(!pc_release(&voted)&&!boost&&requests==releases);
-    puts("PASS: KEY1 debounce and AP exit, waiting, offline clock, brightness, frame retries and fault stop");
+    puts("PASS: KEY1 debounce and AP exit, waiting, offline clock, brightness, uninterrupted frame and fault stop");
 }
