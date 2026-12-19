@@ -305,7 +305,7 @@ static int pc_pressed(pc_button *key, unsigned pin, int enabled)
             rc=bk_gpio_set_config(pin,&cfg);
         key->configured=(rc==BK_OK) ? 1u : 2u;
         if (rc!=BK_OK) {
-            BK_LOGW(PC_TAG,"CLOCK5.4 key P%u config failed rc=%d\r\n",pin,rc);
+            BK_LOGW(PC_TAG,"CLOCK5.5 key P%u config failed rc=%d\r\n",pin,rc);
         }
     }
     if (key->configured!=1) return 0;
@@ -328,8 +328,8 @@ static int pc_poll_keys(enum pc_status status, unsigned sec)
     static pc_button key1, key2;
     if (pc_pressed(&key1,GPIO_22,status==PC_SETUP)) pc_cancel_setup();
     if (!pc_pressed(&key2,GPIO_23,status!=PC_SETUP && sec!=PC_UNSYNCED)) return 0;
-    current_font=(current_font==FONT_CLASSIC) ? FONT_SEGMENT : FONT_CLASSIC;
-    BK_LOGI(PC_TAG,"CLOCK5.4 font=%s\r\n",current_font==FONT_CLASSIC ? "classic" : "segment");
+    current_font=(current_font==FONT_CLASSIC) ? FONT_WIDE : FONT_CLASSIC;
+    BK_LOGI(PC_TAG,"CLOCK5.5 font=%s\r\n",current_font==FONT_CLASSIC ? "classic" : "wide");
     return 1;
 }
 
@@ -373,7 +373,7 @@ static int pc_display(pc_timing *mode, int *voted)
 static void pc_worker(void *arg)
 {
     (void)arg;
-    BK_LOGI(PC_TAG,"CLOCK5.4 START P25 continuous 32x8 GRB limit=%u budget=%u\r\n",
+    BK_LOGI(PC_TAG,"CLOCK5.5 START P25 continuous 32x8 GRB limit=%u budget=%u\r\n",
             MATRIX_MAX_LEVEL,MATRIX_BUDGET);
     pc_timing mode={0};
     int voted=0;

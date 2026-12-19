@@ -79,8 +79,25 @@ int main(void)
     matrix_clock(&panel,45240,FONT_CLASSIC);
     pixel_rgb classic[MATRIX_COUNT];
     memcpy(classic,panel.pixels,sizeof(classic));
-    matrix_clock(&panel,45240,FONT_SEGMENT);
+    matrix_clock(&panel,45240,FONT_WIDE);
     assert(memcmp(classic,panel.pixels,sizeof(classic))!=0);
+    for (unsigned digit=0;digit<10;digit++) {
+        matrix_clear(&panel);
+        matrix_wide_digit(&panel,0,digit);
+        unsigned lit=0;
+        for (unsigned y=0;y<MATRIX_HEIGHT;y++) {
+            for (unsigned x=0;x<MATRIX_WIDTH;x+=2) {
+                unsigned a=matrix_index(panel.layout,x,y);
+                unsigned b=matrix_index(panel.layout,x+1,y);
+                assert(panel.pixels[a].b==panel.pixels[b].b);
+                if (panel.pixels[a].b) {
+                    assert(x<6 && y>=1 && y<=5);
+                    lit++;
+                }
+            }
+        }
+        assert(lit>=7);
+    }
     puts("PASS: four layouts, bounds, GRB, channel/frame limits, 1440 minutes and midnight");
     return 0;
 }

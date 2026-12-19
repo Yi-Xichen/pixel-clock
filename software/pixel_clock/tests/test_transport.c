@@ -40,7 +40,7 @@ int main(void)
         assert(!pc_poll_keys(PC_SYNCED,45240));
         assert(pc_poll_keys(PC_SYNCED,45240));
         for (unsigned i=0;i<8;i++) assert(!pc_poll_keys(PC_SYNCED,45240));
-        assert(current_font==(cycle==0 ? FONT_SEGMENT : FONT_CLASSIC));
+        assert(current_font==(cycle==0 ? FONT_WIDE : FONT_CLASSIC));
     }
     pc_timing mode={0};
     int voted=0;

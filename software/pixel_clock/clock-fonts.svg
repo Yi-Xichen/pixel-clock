@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="336" viewBox="0 0 560 336" role="img" aria-labelledby="title"><title id="title">12:34 · 经典点阵与宽体方块数字</title>
+<defs><pattern id="grid" width="15" height="15" patternUnits="userSpaceOnUse"><circle cx="7.5" cy="7.5" r="5.1" fill="#222e38"/></pattern></defs>
+<rect width="560" height="336" rx="12" fill="#101820"/>
+<text x="40" y="25" fill="#dbe6ee" font-family="sans-serif" font-size="16">经典点阵 · 5×7</text>
+<g transform="translate(40 32)"><rect width="480" height="120" fill="url(#grid)"/>
+<path d="M67.5 7.5h.01 M142.5 7.5h.01 M157.5 7.5h.01 M172.5 7.5h.01 M307.5 7.5h.01 M322.5 7.5h.01 M337.5 7.5h.01 M427.5 7.5h.01 M52.5 22.5h.01 M67.5 22.5h.01 M127.5 22.5h.01 M187.5 22.5h.01 M292.5 22.5h.01 M352.5 22.5h.01 M412.5 22.5h.01 M427.5 22.5h.01 M67.5 37.5h.01 M187.5 37.5h.01 M352.5 37.5h.01 M397.5 37.5h.01 M427.5 37.5h.01 M67.5 52.5h.01 M157.5 52.5h.01 M172.5 52.5h.01 M322.5 52.5h.01 M337.5 52.5h.01 M382.5 52.5h.01 M427.5 52.5h.01 M67.5 67.5h.01 M142.5 67.5h.01 M352.5 67.5h.01 M382.5 67.5h.01 M397.5 67.5h.01 M412.5 67.5h.01 M427.5 67.5h.01 M442.5 67.5h.01 M67.5 82.5h.01 M127.5 82.5h.01 M292.5 82.5h.01 M352.5 82.5h.01 M427.5 82.5h.01 M52.5 97.5h.01 M67.5 97.5h.01 M82.5 97.5h.01 M127.5 97.5h.01 M142.5 97.5h.01 M157.5 97.5h.01 M172.5 97.5h.01 M187.5 97.5h.01 M307.5 97.5h.01 M322.5 97.5h.01 M337.5 97.5h.01 M427.5 97.5h.01" stroke="#0078f0" stroke-width="10.2" stroke-linecap="round"/>
+<path d="M232.5 37.5h.01 M247.5 37.5h.01 M232.5 67.5h.01 M247.5 67.5h.01" stroke="#f03c00" stroke-width="10.2" stroke-linecap="round"/>
+</g>
+<text x="40" y="185" fill="#dbe6ee" font-family="sans-serif" font-size="16">宽体方块 · 6×5</text>
+<g transform="translate(40 192)"><rect width="480" height="120" fill="url(#grid)"/>
+<path d="M52.5 22.5h.01 M157.5 22.5h.01 M172.5 22.5h.01 M277.5 22.5h.01 M292.5 22.5h.01 M337.5 22.5h.01 M382.5 22.5h.01 M442.5 22.5h.01 M22.5 37.5h.01 M67.5 37.5h.01 M187.5 37.5h.01 M202.5 37.5h.01 M352.5 37.5h.01 M397.5 37.5h.01 M442.5 37.5h.01 M127.5 52.5h.01 M142.5 52.5h.01 M277.5 52.5h.01 M307.5 52.5h.01 M322.5 52.5h.01 M337.5 52.5h.01 M352.5 52.5h.01 M397.5 52.5h.01 M52.5 67.5h.01 M67.5 67.5h.01 M337.5 67.5h.01 M442.5 67.5h.01 M457.5 67.5h.01 M37.5 82.5h.01 M97.5 82.5h.01 M127.5 82.5h.01 M157.5 82.5h.01 M202.5 82.5h.01 M292.5 82.5h.01 M307.5 82.5h.01 M352.5 82.5h.01" stroke="#0078b4" stroke-width="10.2" stroke-linecap="round"/>
+<path d="M67.5 22.5h.01 M127.5 22.5h.01 M142.5 22.5h.01 M187.5 22.5h.01 M202.5 22.5h.01 M307.5 22.5h.01 M322.5 22.5h.01 M352.5 22.5h.01 M397.5 22.5h.01 M457.5 22.5h.01 M37.5 37.5h.01 M52.5 37.5h.01 M337.5 37.5h.01 M382.5 37.5h.01 M67.5 52.5h.01 M157.5 52.5h.01 M172.5 52.5h.01 M187.5 52.5h.01 M202.5 52.5h.01 M292.5 52.5h.01 M412.5 52.5h.01 M442.5 52.5h.01 M457.5 52.5h.01 M127.5 67.5h.01 M142.5 67.5h.01 M352.5 67.5h.01 M22.5 82.5h.01 M52.5 82.5h.01 M82.5 82.5h.01 M442.5 82.5h.01 M457.5 82.5h.01" stroke="#003cb4" stroke-width="10.2" stroke-linecap="round"/>
+<path d="M232.5 37.5h.01 M247.5 37.5h.01 M232.5 67.5h.01" stroke="#b43c00" stroke-width="10.2" stroke-linecap="round"/>
+<path d="M457.5 37.5h.01 M52.5 52.5h.01 M382.5 52.5h.01 M427.5 52.5h.01 M67.5 82.5h.01 M142.5 82.5h.01 M172.5 82.5h.01 M187.5 82.5h.01" stroke="#0078f0" stroke-width="10.2" stroke-linecap="round"/>
+<path d="M247.5 67.5h.01" stroke="#b40000" stroke-width="10.2" stroke-linecap="round"/>
+<path d="M277.5 82.5h.01 M322.5 82.5h.01 M337.5 82.5h.01" stroke="#003cf0" stroke-width="10.2" stroke-linecap="round"/>
+</g>
+</svg>
