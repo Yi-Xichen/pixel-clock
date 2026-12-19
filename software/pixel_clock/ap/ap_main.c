@@ -251,6 +251,7 @@ static int pc_release(int *voted)
 }
 
 static unsigned brightness=PC_BRIGHTNESS;
+static clock_font current_font=FONT_CLASSIC;
 
 void pc_set_brightness(unsigned percent)
 {
@@ -275,42 +276,61 @@ static void pc_render(unsigned sec, enum pc_status status)
         set_pixel(&panel,15,2,4,1,0);
         set_pixel(&panel,15,4,4,1,0);
     } else {
-        matrix_clock(&panel,sec);
+        matrix_clock(&panel,sec,current_font);
     }
     if (status==PC_JOINING) set_pixel(&panel,31,7,5,1,0);
     if (status==PC_WAIT_NTP) set_pixel(&panel,31,7,0,0,5);
 }
 
-/* KEY1 on U18 pin 6, pulled up by R2. Only watch it in setup mode.
- * Latch a short press even while the HTTP task is waiting for a socket. */
-static void pc_poll_key1(enum pc_status status)
+typedef struct {
+    unsigned configured;
+    unsigned armed;
+    unsigned high_count;
+    unsigned low_count;
+} pc_button;
+
+/* R2 and R3 pull KEY1 and KEY2 high. Require a stable release before
+ * arming, including when a held key first enters its active screen. */
+static int pc_pressed(pc_button *key, unsigned pin, int enabled)
 {
-    static unsigned configured, armed, low_count;
-    if (status!=PC_SETUP) {
-        armed=low_count=0;
-        return;
+    if (!enabled) {
+        key->armed=key->high_count=key->low_count=0;
+        return 0;
     }
-    if (!configured) {
+    if (!key->configured) {
         gpio_config_t cfg={.io_mode=GPIO_INPUT_ENABLE,.pull_mode=GPIO_PULL_UP_EN,
                            .func_mode=GPIO_SECOND_FUNC_DISABLE};
-        int rc=gpio_dev_unmap(GPIO_22);
+        int rc=gpio_dev_unmap(pin);
         if (rc==BK_OK || rc==BK_ERR_GPIOS_MAP_NONE)
-            rc=bk_gpio_set_config(GPIO_22,&cfg);
+            rc=bk_gpio_set_config(pin,&cfg);
+        key->configured=(rc==BK_OK) ? 1u : 2u;
         if (rc!=BK_OK) {
-            BK_LOGW(PC_TAG,"CLOCK5.2 KEY1 P22 config failed rc=%d\r\n",rc);
-            configured=2;
-            return;
+            BK_LOGW(PC_TAG,"CLOCK5.4 key P%u config failed rc=%d\r\n",pin,rc);
         }
-        configured=1;
     }
-    if (configured!=1) return;
-    if (bk_gpio_get_input(GPIO_22)) {
-        armed=1;
-        low_count=0;
-    } else if (armed && ++low_count>=2) {
-        armed=0;
-        pc_cancel_setup();
+    if (key->configured!=1) return 0;
+    if (bk_gpio_get_input(pin)) {
+        key->low_count=0;
+        if (key->high_count<2) key->high_count++;
+        if (key->high_count==2) key->armed=1;
+    } else {
+        key->high_count=0;
+        if (key->armed && ++key->low_count>=2) {
+            key->armed=0;
+            return 1;
+        }
     }
+    return 0;
+}
+
+static int pc_poll_keys(enum pc_status status, unsigned sec)
+{
+    static pc_button key1, key2;
+    if (pc_pressed(&key1,GPIO_22,status==PC_SETUP)) pc_cancel_setup();
+    if (!pc_pressed(&key2,GPIO_23,status!=PC_SETUP && sec!=PC_UNSYNCED)) return 0;
+    current_font=(current_font==FONT_CLASSIC) ? FONT_SEGMENT : FONT_CLASSIC;
+    BK_LOGI(PC_TAG,"CLOCK5.4 font=%s\r\n",current_font==FONT_CLASSIC ? "classic" : "segment");
+    return 1;
 }
 
 static int pc_display(pc_timing *mode, int *voted)
@@ -321,9 +341,9 @@ static int pc_display(pc_timing *mode, int *voted)
         uint32_t sample=pc_time_sample();
         uint32_t now=pc_local_seconds(sample,bk_aon_rtc_get_us());
         enum pc_status status=pc_network_status();
-        pc_poll_key1(status);
+        int font_changed=pc_poll_keys(status,now);
         unsigned level=__atomic_load_n(&brightness,__ATOMIC_RELAXED);
-        if (previous!=now || status!=old_status || level!=panel.brightness) {
+        if (font_changed || previous!=now || status!=old_status || level!=panel.brightness) {
             panel.brightness=level;
             pc_render(now,status);
             int rc=pc_vote(voted);
@@ -346,14 +366,14 @@ static int pc_display(pc_timing *mode, int *voted)
             previous=now;
             old_status=status;
         }
-        rtos_delay_milliseconds(status==PC_SETUP ? 20 : 50);
+        rtos_delay_milliseconds(20);
     }
 }
 
 static void pc_worker(void *arg)
 {
     (void)arg;
-    BK_LOGI(PC_TAG,"CLOCK5.3 START P25 continuous 32x8 GRB limit=%u budget=%u\r\n",
+    BK_LOGI(PC_TAG,"CLOCK5.4 START P25 continuous 32x8 GRB limit=%u budget=%u\r\n",
             MATRIX_MAX_LEVEL,MATRIX_BUDGET);
     pc_timing mode={0};
     int voted=0;

@@ -14,21 +14,34 @@ int main(void)
 {
     assert(!pc_init());
     key_level=0;
-    pc_poll_key1(PC_JOINING);
+    pc_poll_keys(PC_JOINING,PC_UNSYNCED);
     assert(!key_configs);
-    pc_poll_key1(PC_SETUP);
-    pc_poll_key1(PC_SETUP);
+    pc_poll_keys(PC_SETUP,PC_UNSYNCED);
+    pc_poll_keys(PC_SETUP,PC_UNSYNCED);
     assert(key_configs==1 && !cancels); /* already held at entry */
-    key_level=1; pc_poll_key1(PC_SETUP);
-    key_level=0; pc_poll_key1(PC_SETUP);
-    key_level=1; pc_poll_key1(PC_SETUP);
+    key_level=1; pc_poll_keys(PC_SETUP,PC_UNSYNCED); pc_poll_keys(PC_SETUP,PC_UNSYNCED);
+    key_level=0; pc_poll_keys(PC_SETUP,PC_UNSYNCED);
+    key_level=1; pc_poll_keys(PC_SETUP,PC_UNSYNCED); pc_poll_keys(PC_SETUP,PC_UNSYNCED);
     assert(!cancels); /* bounce */
     key_level=0;
-    for(unsigned i=0;i<6;i++) pc_poll_key1(PC_SETUP);
+    for(unsigned i=0;i<6;i++) pc_poll_keys(PC_SETUP,PC_UNSYNCED);
     assert(cancels==1);
-    key_level=1; pc_poll_key1(PC_SETUP);
-    key_level=0; pc_poll_key1(PC_SYNCED); pc_poll_key1(PC_SYNCED);
+    key_level=1; pc_poll_keys(PC_SETUP,PC_UNSYNCED); pc_poll_keys(PC_SETUP,PC_UNSYNCED);
+    key_level=0; pc_poll_keys(PC_SYNCED,PC_UNSYNCED); pc_poll_keys(PC_SYNCED,PC_UNSYNCED);
     assert(cancels==1);
+    /* A press started on AP cannot switch the clock font on exit. */
+    font_key_level=0;
+    for (unsigned i=0;i<4;i++) assert(!pc_poll_keys(PC_SYNCED,45240));
+    assert(current_font==FONT_CLASSIC);
+    for (unsigned cycle=0;cycle<2;cycle++) {
+        font_key_level=1;
+        for (unsigned i=0;i<2;i++) assert(!pc_poll_keys(PC_SYNCED,45240));
+        font_key_level=0;
+        assert(!pc_poll_keys(PC_SYNCED,45240));
+        assert(pc_poll_keys(PC_SYNCED,45240));
+        for (unsigned i=0;i<8;i++) assert(!pc_poll_keys(PC_SYNCED,45240));
+        assert(current_font==(cycle==0 ? FONT_SEGMENT : FONT_CLASSIC));
+    }
     pc_timing mode={0};
     int voted=0;
     unsigned dot=matrix_index(panel.layout,31,7);

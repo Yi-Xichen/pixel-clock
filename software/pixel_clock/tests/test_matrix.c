@@ -63,17 +63,24 @@ int main(void)
     assert(!check_codes());
 
     panel.brightness=100;
-    for (unsigned minute=0;minute<1440;minute++) {
-        matrix_clock(&panel,minute*60);
-        assert(check_codes()>0 && wire[matrix_index(panel.layout,15,2)]!=0);
-        matrix_clock(&panel,minute*60+1);
-        assert(check_codes()>0 && wire[matrix_index(panel.layout,15,2)]==0);
+    for (clock_font font=FONT_CLASSIC;font<FONT_COUNT;font++) {
+        for (unsigned minute=0;minute<1440;minute++) {
+            matrix_clock(&panel,minute*60,font);
+            assert(check_codes()>0 && wire[matrix_index(panel.layout,15,2)]!=0);
+            matrix_clock(&panel,minute*60+1,font);
+            assert(check_codes()>0 && wire[matrix_index(panel.layout,15,2)]==0);
+        }
+        matrix_clock(&panel,86400,font);
+        pixel_rgb midnight[MATRIX_COUNT];
+        memcpy(midnight,panel.pixels,sizeof(midnight));
+        matrix_clock(&panel,0,font);
+        assert(!memcmp(midnight,panel.pixels,sizeof(midnight)));
     }
-    matrix_clock(&panel,86400);
-    pixel_rgb midnight[MATRIX_COUNT];
-    memcpy(midnight,panel.pixels,sizeof(midnight));
-    matrix_clock(&panel,0);
-    assert(!memcmp(midnight,panel.pixels,sizeof(midnight)));
+    matrix_clock(&panel,45240,FONT_CLASSIC);
+    pixel_rgb classic[MATRIX_COUNT];
+    memcpy(classic,panel.pixels,sizeof(classic));
+    matrix_clock(&panel,45240,FONT_SEGMENT);
+    assert(memcmp(classic,panel.pixels,sizeof(classic))!=0);
     puts("PASS: four layouts, bounds, GRB, channel/frame limits, 1440 minutes and midnight");
     return 0;
 }

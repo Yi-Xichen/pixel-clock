@@ -91,7 +91,9 @@ static inline void matrix_encode(const matrix_t *m, uint32_t out[MATRIX_COUNT])
 }
 
 /* Five columns per digit. Bit 0 is the top row. */
-static inline void matrix_digit(matrix_t *m, unsigned x, unsigned n)
+typedef enum { FONT_CLASSIC, FONT_SEGMENT, FONT_COUNT } clock_font;
+
+static inline void matrix_digit(matrix_t *m, unsigned x, unsigned n, clock_font font)
 {
     static const uint8_t glyph[10][5]={
         {0x3e,0x41,0x41,0x41,0x3e}, {0x00,0x42,0x7f,0x40,0x00},
@@ -100,20 +102,28 @@ static inline void matrix_digit(matrix_t *m, unsigned x, unsigned n)
         {0x3e,0x49,0x49,0x49,0x32}, {0x01,0x61,0x11,0x09,0x07},
         {0x36,0x49,0x49,0x49,0x36}, {0x26,0x49,0x49,0x49,0x3e}
     };
+    static const uint8_t segment[10][5]={
+        {0x36,0x41,0x41,0x41,0x36}, {0x0,0x0,0x0,0x0,0x36},
+        {0x30,0x49,0x49,0x49,0x6}, {0x0,0x49,0x49,0x49,0x36},
+        {0x6,0x8,0x8,0x8,0x36}, {0x6,0x49,0x49,0x49,0x30},
+        {0x36,0x49,0x49,0x49,0x30}, {0x0,0x1,0x1,0x1,0x36},
+        {0x36,0x49,0x49,0x49,0x36}, {0x6,0x49,0x49,0x49,0x36}
+    };
     if (n>=10 || x>MATRIX_WIDTH-5u) return;
+    const uint8_t *columns=(font==FONT_SEGMENT ? segment : glyph)[n];
     for (unsigned c=0; c<5; ++c)
         for (unsigned y=0; y<7; ++y)
-            if (glyph[n][c] & (1u<<y)) set_pixel(m,x+c,y,0,2,4);
+            if (columns[c] & (1u<<y)) set_pixel(m,x+c,y,0,2,4);
 }
 
-static inline void matrix_clock(matrix_t *m, unsigned seconds)
+static inline void matrix_clock(matrix_t *m, unsigned seconds, clock_font font)
 {
     unsigned h=(seconds/3600u)%24u, minute=(seconds/60u)%60u;
     matrix_clear(m);
-    matrix_digit(m,2,h/10);
-    matrix_digit(m,8,h%10);
-    matrix_digit(m,19,minute/10);
-    matrix_digit(m,25,minute%10);
+    matrix_digit(m,2,h/10,font);
+    matrix_digit(m,8,h%10,font);
+    matrix_digit(m,19,minute/10,font);
+    matrix_digit(m,25,minute%10,font);
     if (!(seconds & 1u)) {
         for (unsigned x=15; x<=16; ++x) {
             set_pixel(m,x,2,4,1,0);
