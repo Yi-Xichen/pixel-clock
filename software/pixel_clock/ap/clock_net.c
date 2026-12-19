@@ -18,7 +18,8 @@
 #define NET_TAG "clocknet"
 #define SYNC_INTERVAL (6ULL*3600u*1000000u)
 #define SYNC_RETRY (60ULL*1000000u)
-#define JOIN_TIMEOUT (90ULL*1000000u)
+#define BOOT_TIMEOUT (20ULL*1000000u)
+#define RECONNECT_TIMEOUT (90ULL*1000000u)
 
 static beken_thread_t net_task;
 static uint32_t time_sample;
@@ -75,11 +76,17 @@ static int start_station(const pc_wifi *wifi)
     return rc;
 }
 
-static int has_address(void)
+static int has_address(const pc_wifi *expected)
 {
     netif_ip4_config_t ip={0};
-    return bk_netif_get_ip4_config(NETIF_IF_STA,&ip)==BK_OK &&
-           ip.ip[0] && strcmp(ip.ip,"0.0.0.0")!=0;
+    if (bk_netif_get_ip4_config(NETIF_IF_STA,&ip)!=BK_OK ||
+        !ip.ip[0] || !strcmp(ip.ip,"0.0.0.0")) return 0;
+    /* Check the associated SSID before trusting an address after a switch. */
+    if (!expected) return 1;
+    wifi_link_status_t link={0};
+    return bk_wifi_sta_get_link_status(&link)==BK_OK &&
+           (link.state==WIFI_LINKSTATE_STA_CONNECTED || link.state==WIFI_LINKSTATE_STA_GOT_IP) &&
+           !strncmp(link.ssid,expected->ssid,sizeof(expected->ssid));
 }
 
 static uint32_t query_server(const char *host)
@@ -118,79 +125,94 @@ static void network_worker(void *arg)
     (void)arg;
     static const char *const servers[]={"ntp.aliyun.com","time.cloudflare.com"};
     pc_wifi good={0}, active={0};
-    int started=0, online=0, setup=1, trial=0;
+    enum { JOIN_BOOT, JOIN_TRIAL, JOIN_BACKGROUND } mode=JOIN_BOOT;
+    int online=0, started=0;
     uint64_t join_since=0, next_sync=0;
     rtos_delay_milliseconds(1000);
     int saved=load_saved(&good);
+    int setup=!saved;
+    if (saved) active=good;
+    BK_LOGI(NET_TAG,"CLOCK5.2 BOOT saved=%u\r\n",(unsigned)saved);
     for (;;) {
         if (setup) {
             enum pc_result result=pc_portal(&active,saved);
             set_status(PC_JOINING);
             if (result==PC_ERROR) {
-                BK_LOGW(NET_TAG,"CLOCK5 AP startup failed\r\n");
+                BK_LOGW(NET_TAG,"CLOCK5.2 AP startup failed\r\n");
                 if (!saved) {
                     rtos_delay_milliseconds(5000);
                     continue;
                 }
             }
-            trial=result==PC_SUBMIT;
-            if (!trial && !saved) {
-                BK_LOGW(NET_TAG,"CLOCK5 AP expired, reboot to set WiFi\r\n");
+            if (result==PC_CANCEL) {
+                BK_LOGI(NET_TAG,"CLOCK5.2 KEY1 exit AP\r\n");
+            } else if (result==PC_TIMEOUT) {
+                BK_LOGI(NET_TAG,"CLOCK5.2 AP timeout\r\n");
+            }
+            if (result==PC_SUBMIT) {
+                mode=JOIN_TRIAL;
+            } else if (saved) {
+                /* Leaving the open AP must not loop back into it. */
+                active=good;
+                mode=JOIN_BACKGROUND;
+            } else {
+                set_status(PC_OFFLINE);
+                BK_LOGI(NET_TAG,"CLOCK5.2 offline, reboot to set WiFi\r\n");
                 rtos_delete_thread(NULL);
                 return;
             }
-            if (!trial) active=good;
             setup=0;
         }
         if (!started) {
             int rc=start_station(&active);
             if (rc!=BK_OK) {
-                BK_LOGW(NET_TAG,"CLOCK5 STA start rc=%d\r\n",rc);
+                BK_LOGW(NET_TAG,"CLOCK5.2 STA start rc=%d\r\n",rc);
                 bk_wifi_sta_stop();
-                setup=trial;
-                rtos_delay_milliseconds(trial ? 1000 : 10000);
+                setup=(mode!=JOIN_BACKGROUND);
+                rtos_delay_milliseconds(setup ? 500 : 10000);
                 continue;
             }
             started=1;
             join_since=bk_aon_rtc_get_us();
-            BK_LOGI(NET_TAG,"CLOCK5 WIFI joining trial=%u\r\n",(unsigned)trial);
+            BK_LOGI(NET_TAG,"CLOCK5.2 WIFI joining trial=%u\r\n",(unsigned)(mode==JOIN_TRIAL));
         }
         uint64_t now=bk_aon_rtc_get_us();
-        if (!has_address()) {
+        if (!has_address(online ? NULL : &active)) {
             if (online) {
                 online=0;
                 join_since=now;
                 set_status(PC_JOINING);
-                BK_LOGW(NET_TAG,"CLOCK5 WIFI offline, synced=%u\r\n",pc_time_sample()!=0u?1u:0u);
+                BK_LOGW(NET_TAG,"CLOCK5.2 WIFI offline, synced=%u\r\n",pc_time_sample()!=0u?1u:0u);
             }
-            /* First let the SDK reconnect. Recover from a stuck join/DHCP. */
-            if (now-join_since>=(trial ? TRIAL_TIMEOUT : JOIN_TIMEOUT)) {
+            uint64_t timeout=(mode==JOIN_BOOT) ? BOOT_TIMEOUT :
+                             (mode==JOIN_TRIAL) ? TRIAL_TIMEOUT : RECONNECT_TIMEOUT;
+            if (now-join_since>=timeout) {
                 int rc=bk_wifi_sta_stop();
-                BK_LOGW(NET_TAG,"CLOCK5 no IPv4, stop STA rc=%d\r\n",rc);
+                BK_LOGW(NET_TAG,"CLOCK5.2 join timeout, stop STA rc=%d\r\n",rc);
                 if (rc==BK_OK) {
                     started=0;
-                    setup=trial;
+                    setup=(mode!=JOIN_BACKGROUND);
                 }
                 join_since=now;
             }
         } else {
             if (!online) {
-                if (trial) {
+                if (mode==JOIN_TRIAL) {
                     if (saved && !memcmp(&good,&active,sizeof(good))) {
-                        BK_LOGI(NET_TAG,"CLOCK5 config unchanged\r\n");
+                        BK_LOGI(NET_TAG,"CLOCK5.2 config unchanged\r\n");
                     } else if (save_verified(&active)) {
                         good=active;
                         saved=1;
-                        BK_LOGI(NET_TAG,"CLOCK5 config saved\r\n");
+                        BK_LOGI(NET_TAG,"CLOCK5.2 config saved\r\n");
                     } else {
-                        BK_LOGW(NET_TAG,"CLOCK5 save failed, using RAM only\r\n");
+                        BK_LOGW(NET_TAG,"CLOCK5.2 save failed, using RAM only\r\n");
                     }
-                    trial=0;
                 }
+                mode=JOIN_BACKGROUND;
                 online=1;
                 next_sync=0;
                 set_status(PC_WAIT_NTP);
-                BK_LOGI(NET_TAG,"CLOCK5 WIFI got IPv4\r\n");
+                BK_LOGI(NET_TAG,"CLOCK5.2 WIFI got IPv4\r\n");
             }
             if (now>=next_sync) {
                 uint32_t sample=0;
@@ -203,17 +225,17 @@ static void network_worker(void *arg)
                     __atomic_store_n(&time_sample,sample,__ATOMIC_RELEASE);
                     set_status(PC_SYNCED);
                     unsigned sec=pc_local_seconds(sample,now);
-                    BK_LOGI(NET_TAG,"CLOCK5 NTP OK UTC+8 %02u:%02u:%02u\r\n",
+                    BK_LOGI(NET_TAG,"CLOCK5.2 NTP OK UTC+8 %02u:%02u:%02u\r\n",
                             sec/3600u,(sec/60u)%60u,sec%60u);
                     next_sync=now+SYNC_INTERVAL;
                 } else {
                     set_status(PC_WAIT_NTP);
-                    BK_LOGW(NET_TAG,"CLOCK5 NTP unavailable, retry in 60s\r\n");
+                    BK_LOGW(NET_TAG,"CLOCK5.2 NTP unavailable, retry in 60s\r\n");
                     next_sync=now+SYNC_RETRY;
                 }
             }
         }
-        rtos_delay_milliseconds(2000);
+        rtos_delay_milliseconds(online || mode==JOIN_BACKGROUND ? 2000 : 500);
     }
 }
 

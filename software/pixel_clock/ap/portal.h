@@ -8,7 +8,7 @@
 #define PC_AP_NAME "PixelClock-Setup"
 #define PC_WINDOW_US (120ULL * 1000000u)
 typedef struct { char ssid[33], password[65]; } pc_wifi;
-enum pc_result { PC_ERROR=-1, PC_TIMEOUT, PC_SUBMIT, PC_REUSE };
+enum pc_result { PC_ERROR=-1, PC_TIMEOUT, PC_SUBMIT, PC_REUSE, PC_CANCEL };
 enum pc_result pc_portal(pc_wifi *pending, int saved);
 void pc_setup_ready(void);
 

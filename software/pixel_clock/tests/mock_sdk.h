@@ -1,14 +1,17 @@
 /* Host-only GPIO/RTC model for test_transport.c. No board I/O.
  * Inject a slow slot, an interrupted frame and a pin reassignment.
  * Timing here is synthetic and cannot establish physical pulse widths. */
+#include <assert.h>
 #define BK_LOGW(tag,...) printf(__VA_ARGS__)
 #define BK_LOGE(tag,...) printf(__VA_ARGS__)
 #define BK_LOGI(tag,...) printf(__VA_ARGS__)
 enum {BK_OK=0,GPIO_25=25,GPIO_OUTPUT_ENABLE,GPIO_PULL_DISABLE,GPIO_SECOND_FUNC_DISABLE,PM_DEV_ID_GPIO,PM_CPU_FRQ_320M,PM_CPU_FRQ_DEFAULT};
+enum {GPIO_22=22,GPIO_INPUT_ENABLE=2,GPIO_PULL_UP_EN=2,BK_ERR_GPIOS_MAP_NONE=-99};
+static int key_level=1, key_configs;
+int bk_gpio_get_input(int pin){assert(pin==22);return key_level;}
 typedef int bk_err_t;
 typedef void *beken_thread_t;
 typedef struct {int io_mode,pull_mode,func_mode;} gpio_config_t;
-#include <assert.h>
 #include <stdio.h>
 #include <string.h>
 #undef PC_P25
@@ -27,8 +30,15 @@ static void pc_restore(uint32_t saved){
 static void pc_write(uint32_t w){fake_reg=w;}
 int bk_gpio_driver_init(void){return 0;}
 void bk_init(void){}
-int gpio_dev_unmap(int pin){assert(pin==25);return 0;}
-int bk_gpio_set_config(int pin,gpio_config_t *cfg){assert(pin==25&&cfg->io_mode==GPIO_OUTPUT_ENABLE);return 0;}
+int gpio_dev_unmap(int pin){assert(pin==25 || pin==22);return 0;}
+int bk_gpio_set_config(int pin,gpio_config_t *cfg){
+    if(pin==22){
+        assert(cfg->io_mode==GPIO_INPUT_ENABLE&&cfg->pull_mode==GPIO_PULL_UP_EN);
+        assert(cfg->func_mode==GPIO_SECOND_FUNC_DISABLE);
+        key_configs++;
+    }else assert(pin==25&&cfg->io_mode==GPIO_OUTPUT_ENABLE);
+    return 0;
+}
 int bk_gpio_set_output_low(int pin){assert(pin==25);fake_reg=0x30101;return 0;}
 void rtos_delay_milliseconds(unsigned t){
     assert(!mask);now+=t*1000000u;

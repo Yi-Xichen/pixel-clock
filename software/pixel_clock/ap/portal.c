@@ -8,6 +8,7 @@
 #include <driver/aon_rtc.h>
 #include <lwip/sockets.h>
 #include <lwip/inet.h>
+#include "clock_app.h"
 #include "portal_form.h"
 #include "nearby.h"
 #include "../build/private/wifi_local.h"
@@ -22,6 +23,17 @@ static const char headers[]="Content-Type: text/html; charset=utf-8\r\n"
     "Cache-Control: no-store\r\nX-Frame-Options: DENY\r\n"
     "Referrer-Policy: same-origin\r\nConnection: close\r\n\r\n";
 static char request[3072];
+static unsigned cancelled;
+
+void pc_cancel_setup(void)
+{
+    __atomic_store_n(&cancelled,1u,__ATOMIC_RELEASE);
+}
+
+static int setup_cancelled(void)
+{
+    return __atomic_load_n(&cancelled,__ATOMIC_ACQUIRE)!=0;
+}
 
 /* Only the network worker touches the list. The event runs on another
  * task, so it only signals completion and never borrows stack pointers. */
@@ -44,7 +56,7 @@ static void scan_before_ap(void)
     __atomic_store_n(&scan_done,0u,__ATOMIC_RELEASE);
     int rc=bk_event_register_cb(EVENT_MOD_WIFI,EVENT_WIFI_SCAN_DONE,on_scan_done,NULL);
     if (rc!=BK_OK) {
-        BK_LOGW(TAG_PORTAL,"CLOCK5.1 scan event rc=%d\r\n",rc);
+        BK_LOGW(TAG_PORTAL,"CLOCK5.2 scan event rc=%d\r\n",rc);
         return;
     }
     wifi_scan_config_t config={0};
@@ -68,21 +80,21 @@ static void scan_before_ap(void)
                 bk_wifi_scan_free_result(&result);
             }
         } else {
-            BK_LOGW(TAG_PORTAL,"CLOCK5.1 scan timed out, manual entry available\r\n");
+            BK_LOGW(TAG_PORTAL,"CLOCK5.2 scan timed out, manual entry available\r\n");
         }
     }
     bk_event_unregister_cb(EVENT_MOD_WIFI,EVENT_WIFI_SCAN_DONE,on_scan_done);
     bk_wifi_scan_stop();
-    BK_LOGI(TAG_PORTAL,"CLOCK5.1 scan rc=%d networks=%u\r\n",rc,nearby.count);
+    BK_LOGI(TAG_PORTAL,"CLOCK5.2 scan rc=%d networks=%u\r\n",rc,nearby.count);
 }
 
 
-static int timeout_fd(int fd,int opt)
+static int timeout_fd(int fd,int opt,int ms)
 {
 #if LWIP_SO_SNDRCVTIMEO_NONSTANDARD
-    int t=1000;
+    int t=ms;
 #else
-    struct timeval t={.tv_sec=1,.tv_usec=0};
+    struct timeval t={.tv_sec=ms/1000,.tv_usec=(ms%1000)*1000};
 #endif
     return lwip_setsockopt(fd,SOL_SOCKET,opt,&t,sizeof(t));
 }
@@ -90,7 +102,7 @@ static int timeout_fd(int fd,int opt)
 static void send_text(int fd,const char *text)
 {
     size_t left=strlen(text);
-    while (left) {
+    while (left && !setup_cancelled()) {
         int n=(int)lwip_send(fd,text,left,0);
         if (n<=0) break;
         left-=(size_t)n;
@@ -124,9 +136,11 @@ static enum pc_result serve(int fd,pc_wifi *pending,int saved,uint64_t until)
     size_t used=0;
     int len=0;
     uint64_t start=bk_aon_rtc_get_us();
-    if (timeout_fd(fd,SO_RCVTIMEO) || timeout_fd(fd,SO_SNDTIMEO)) return PC_ERROR;
+    if (timeout_fd(fd,SO_RCVTIMEO,1000) || timeout_fd(fd,SO_SNDTIMEO,1000)) return PC_ERROR;
     while (used<sizeof(request)-1 && bk_aon_rtc_get_us()-start<4000000u) {
+        if (setup_cancelled()) return PC_CANCEL;
         int n=(int)lwip_recv(fd,request+used,sizeof(request)-1-used,0);
+        if (setup_cancelled()) return PC_CANCEL;
         if (n<=0 || bk_aon_rtc_get_us()>=until) return PC_ERROR;
         if (memchr(request+used,0,(size_t)n)) break;
         used+=(size_t)n;
@@ -174,24 +188,25 @@ static enum pc_result listen_http(pc_wifi *pending,int saved)
     addr.sin_addr.s_addr=inet_addr(PC_AP_IP);
     int fd=lwip_socket(AF_INET,SOCK_STREAM,0);
     if (fd<0) {
-        BK_LOGW(TAG_PORTAL,"CLOCK5 AP socket failed\r\n");
+        BK_LOGW(TAG_PORTAL,"CLOCK5.2 AP socket failed\r\n");
         return PC_ERROR;
     }
 #ifdef SO_REUSEADDR
     int yes=1;
     lwip_setsockopt(fd,SOL_SOCKET,SO_REUSEADDR,&yes,sizeof(yes));
 #endif
-    if (timeout_fd(fd,SO_RCVTIMEO) ||
+    if (timeout_fd(fd,SO_RCVTIMEO,100) ||
         lwip_bind(fd,(struct sockaddr *)&addr,sizeof(addr)) || lwip_listen(fd,2)) {
-        BK_LOGW(TAG_PORTAL,"CLOCK5 HTTP listen failed port=80\r\n");
+        BK_LOGW(TAG_PORTAL,"CLOCK5.2 HTTP listen failed port=80\r\n");
         lwip_close(fd);
         return PC_ERROR;
     }
+    __atomic_store_n(&cancelled,0u,__ATOMIC_RELEASE);
     pc_setup_ready();
-    BK_LOGI(TAG_PORTAL,"CLOCK5.1 AP OPEN " PC_AP_NAME " http://" PC_AP_IP "/ 120s\r\n");
+    BK_LOGI(TAG_PORTAL,"CLOCK5.2 AP OPEN " PC_AP_NAME " http://" PC_AP_IP "/ 120s\r\n");
     uint64_t until=bk_aon_rtc_get_us()+PC_WINDOW_US;
     enum pc_result result=PC_TIMEOUT;
-    while (bk_aon_rtc_get_us()<until) {
+    while (!setup_cancelled() && bk_aon_rtc_get_us()<until) {
         int client=lwip_accept(fd,NULL,NULL);
         if (client<0) {
             rtos_delay_milliseconds(10);
@@ -206,7 +221,13 @@ static enum pc_result listen_http(pc_wifi *pending,int saved)
         }
     }
     lwip_close(fd);
-    if (result!=PC_TIMEOUT) rtos_delay_milliseconds(1200);
+    if (setup_cancelled()) return PC_CANCEL;
+    if (result==PC_SUBMIT || result==PC_REUSE) {
+        for (unsigned i=0;i<12;i++) {
+            rtos_delay_milliseconds(100);
+            if (setup_cancelled()) return PC_CANCEL;
+        }
+    }
     return result;
 }
 
@@ -224,17 +245,17 @@ enum pc_result pc_portal(pc_wifi *pending,int saved)
     cfg.disable_dns_server=1;
     int rc=bk_netif_set_ip4_config(NETIF_IF_AP,&ip);
     if (rc!=BK_OK) {
-        BK_LOGW(TAG_PORTAL,"CLOCK5 AP IPv4 config rc=%d\r\n",rc);
+        BK_LOGW(TAG_PORTAL,"CLOCK5.2 AP IPv4 config rc=%d\r\n",rc);
         return PC_ERROR;
     }
     rc=bk_wifi_ap_set_config(&cfg);
     if (rc!=BK_OK) {
-        BK_LOGW(TAG_PORTAL,"CLOCK5 AP config rc=%d\r\n",rc);
+        BK_LOGW(TAG_PORTAL,"CLOCK5.2 AP config rc=%d\r\n",rc);
         return PC_ERROR;
     }
     rc=bk_wifi_ap_start();
     if (rc!=BK_OK) {
-        BK_LOGW(TAG_PORTAL,"CLOCK5 AP start rc=%d\r\n",rc);
+        BK_LOGW(TAG_PORTAL,"CLOCK5.2 AP start rc=%d\r\n",rc);
         return PC_ERROR;
     }
 
@@ -250,9 +271,9 @@ enum pc_result pc_portal(pc_wifi *pending,int saved)
     }
     enum pc_result result=PC_ERROR;
     if (ready) result=listen_http(pending,saved);
-    else { BK_LOGW(TAG_PORTAL,"CLOCK5 AP IPv4 not ready\r\n"); }
+    else { BK_LOGW(TAG_PORTAL,"CLOCK5.2 AP IPv4 not ready\r\n"); }
     while (bk_wifi_ap_stop()!=BK_OK) {
-        BK_LOGW(TAG_PORTAL,"CLOCK5 AP stop retry\r\n");
+        BK_LOGW(TAG_PORTAL,"CLOCK5.2 AP stop retry\r\n");
         rtos_delay_milliseconds(1000);
     }
     return result;
