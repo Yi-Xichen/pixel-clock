@@ -9,7 +9,11 @@
 #include <lwip/sockets.h>
 #include <lwip/netdb.h>
 #include "clock_app.h"
-#include "../build/private/wifi_local.h"
+#include <easyflash.h>
+#include "portal.h"
+
+#define WIFI_ENV "pc_wifi_v1"
+#define TRIAL_TIMEOUT (40ULL*1000000u)
 
 #define NET_TAG "clocknet"
 #define SYNC_INTERVAL (6ULL*3600u*1000000u)
@@ -35,15 +39,34 @@ static void set_status(enum pc_status state)
     __atomic_store_n(&net_state,(unsigned)state,__ATOMIC_RELEASE);
 }
 
-static int start_station(void)
+void pc_setup_ready(void)
+{
+    set_status(PC_SETUP);
+}
+
+static int load_saved(pc_wifi *out)
+{
+    size_t size=0;
+    return ef_get_env_blob(WIFI_ENV,out,sizeof(*out),&size)==sizeof(*out) &&
+           size==sizeof(*out) && pc_wifi_valid(out);
+}
+
+static int save_verified(const pc_wifi *wifi)
+{
+    pc_wifi check={0};
+    return ef_set_env_blob(WIFI_ENV,wifi,sizeof(*wifi))==EF_NO_ERR &&
+           load_saved(&check) && !memcmp(&check,wifi,sizeof(check));
+}
+
+static int start_station(const pc_wifi *wifi)
 {
     wifi_sta_config_t cfg=WIFI_DEFAULT_STA_CONFIG();
-    if (sizeof(pc_ssid)>sizeof(cfg.ssid) || sizeof(pc_key)>sizeof(cfg.password))
+    if (sizeof(wifi->ssid)>sizeof(cfg.ssid) || sizeof(wifi->password)>sizeof(cfg.password))
         return -1;
     memset(cfg.ssid,0,sizeof(cfg.ssid));
     memset(cfg.password,0,sizeof(cfg.password));
-    memcpy(cfg.ssid,pc_ssid,sizeof(pc_ssid));
-    memcpy(cfg.password,pc_key,sizeof(pc_key));
+    memcpy(cfg.ssid,wifi->ssid,sizeof(wifi->ssid));
+    memcpy(cfg.password,wifi->password,sizeof(wifi->password));
     cfg.auto_reconnect_count=0;  /* SDK: unlimited */
     cfg.auto_reconnect_timeout=0;
     cfg.disable_auto_reconnect_after_disconnect=0;
@@ -94,20 +117,43 @@ static void network_worker(void *arg)
 {
     (void)arg;
     static const char *const servers[]={"ntp.aliyun.com","time.cloudflare.com"};
-    int started=0, online=0;
+    pc_wifi good={0}, active={0};
+    int started=0, online=0, setup=1, trial=0;
     uint64_t join_since=0, next_sync=0;
     rtos_delay_milliseconds(1000);
+    int saved=load_saved(&good);
     for (;;) {
+        if (setup) {
+            enum pc_result result=pc_portal(&active,saved);
+            set_status(PC_JOINING);
+            if (result==PC_ERROR) {
+                BK_LOGW(NET_TAG,"CLOCK5 AP startup failed\r\n");
+                if (!saved) {
+                    rtos_delay_milliseconds(5000);
+                    continue;
+                }
+            }
+            trial=result==PC_SUBMIT;
+            if (!trial && !saved) {
+                BK_LOGW(NET_TAG,"CLOCK5 AP expired, reboot to set WiFi\r\n");
+                rtos_delete_thread(NULL);
+                return;
+            }
+            if (!trial) active=good;
+            setup=0;
+        }
         if (!started) {
-            int rc=start_station();
+            int rc=start_station(&active);
             if (rc!=BK_OK) {
-                BK_LOGW(NET_TAG,"CLOCK4 STA start rc=%d, retry in 10s\r\n",rc);
-                rtos_delay_milliseconds(10000);
+                BK_LOGW(NET_TAG,"CLOCK5 STA start rc=%d\r\n",rc);
+                bk_wifi_sta_stop();
+                setup=trial;
+                rtos_delay_milliseconds(trial ? 1000 : 10000);
                 continue;
             }
             started=1;
             join_since=bk_aon_rtc_get_us();
-            BK_LOGI(NET_TAG,"CLOCK4 WIFI joining\r\n");
+            BK_LOGI(NET_TAG,"CLOCK5 WIFI joining trial=%u\r\n",(unsigned)trial);
         }
         uint64_t now=bk_aon_rtc_get_us();
         if (!has_address()) {
@@ -115,21 +161,36 @@ static void network_worker(void *arg)
                 online=0;
                 join_since=now;
                 set_status(PC_JOINING);
-                BK_LOGW(NET_TAG,"CLOCK4 WIFI offline, synced=%u\r\n",pc_time_sample()!=0u?1u:0u);
+                BK_LOGW(NET_TAG,"CLOCK5 WIFI offline, synced=%u\r\n",pc_time_sample()!=0u?1u:0u);
             }
             /* First let the SDK reconnect. Recover from a stuck join/DHCP. */
-            if (now-join_since>=JOIN_TIMEOUT) {
+            if (now-join_since>=(trial ? TRIAL_TIMEOUT : JOIN_TIMEOUT)) {
                 int rc=bk_wifi_sta_stop();
-                BK_LOGW(NET_TAG,"CLOCK4 no IPv4, restart STA rc=%d\r\n",rc);
-                if (rc==BK_OK) started=0;
+                BK_LOGW(NET_TAG,"CLOCK5 no IPv4, stop STA rc=%d\r\n",rc);
+                if (rc==BK_OK) {
+                    started=0;
+                    setup=trial;
+                }
                 join_since=now;
             }
         } else {
             if (!online) {
+                if (trial) {
+                    if (saved && !memcmp(&good,&active,sizeof(good))) {
+                        BK_LOGI(NET_TAG,"CLOCK5 config unchanged\r\n");
+                    } else if (save_verified(&active)) {
+                        good=active;
+                        saved=1;
+                        BK_LOGI(NET_TAG,"CLOCK5 config saved\r\n");
+                    } else {
+                        BK_LOGW(NET_TAG,"CLOCK5 save failed, using RAM only\r\n");
+                    }
+                    trial=0;
+                }
                 online=1;
                 next_sync=0;
                 set_status(PC_WAIT_NTP);
-                BK_LOGI(NET_TAG,"CLOCK4 WIFI got IPv4\r\n");
+                BK_LOGI(NET_TAG,"CLOCK5 WIFI got IPv4\r\n");
             }
             if (now>=next_sync) {
                 uint32_t sample=0;
@@ -142,12 +203,12 @@ static void network_worker(void *arg)
                     __atomic_store_n(&time_sample,sample,__ATOMIC_RELEASE);
                     set_status(PC_SYNCED);
                     unsigned sec=pc_local_seconds(sample,now);
-                    BK_LOGI(NET_TAG,"CLOCK4 NTP OK UTC+8 %02u:%02u:%02u\r\n",
+                    BK_LOGI(NET_TAG,"CLOCK5 NTP OK UTC+8 %02u:%02u:%02u\r\n",
                             sec/3600u,(sec/60u)%60u,sec%60u);
                     next_sync=now+SYNC_INTERVAL;
                 } else {
                     set_status(PC_WAIT_NTP);
-                    BK_LOGW(NET_TAG,"CLOCK4 NTP unavailable, retry in 60s\r\n");
+                    BK_LOGW(NET_TAG,"CLOCK5 NTP unavailable, retry in 60s\r\n");
                     next_sync=now+SYNC_RETRY;
                 }
             }
@@ -158,5 +219,5 @@ static void network_worker(void *arg)
 
 int pc_network_start(void)
 {
-    return rtos_create_thread(&net_task,6,"pc_net",network_worker,6144,0);
+    return rtos_create_thread(&net_task,6,"pc_net",network_worker,8192,0);
 }

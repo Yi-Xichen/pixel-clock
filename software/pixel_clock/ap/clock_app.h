@@ -3,7 +3,7 @@
 #include <stdint.h>
 #include "clock_time.h"
 
-enum pc_status { PC_JOINING, PC_WAIT_NTP, PC_SYNCED };
+enum pc_status { PC_JOINING, PC_WAIT_NTP, PC_SYNCED, PC_SETUP };
 int pc_network_start(void);
 uint32_t pc_time_sample(void);
 enum pc_status pc_network_status(void);

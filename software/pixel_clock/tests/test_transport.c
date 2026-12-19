@@ -14,6 +14,10 @@ int main(void)
     pc_timing mode={0};
     int voted=0;
     unsigned dot=matrix_index(panel.layout,31,7);
+    pc_render(PC_UNSYNCED,PC_SETUP);
+    assert(panel.pixels[matrix_index(COLUMN_SNAKE,10,1)].r==4);
+    assert(panel.pixels[matrix_index(COLUMN_SNAKE,17,6)].g==2);
+    assert(!panel.pixels[dot].r);
     pc_render(PC_UNSYNCED,PC_JOINING);
     assert(panel.pixels[dot].r==5 && panel.pixels[matrix_index(panel.layout,3,3)].b==4);
     pc_render(PC_UNSYNCED,PC_WAIT_NTP);

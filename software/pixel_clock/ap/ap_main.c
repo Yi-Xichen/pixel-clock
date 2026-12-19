@@ -101,7 +101,7 @@ static int pc_init(void)
     bk_err_t rc=bk_gpio_driver_init();
     if (rc!=BK_OK) return (int)rc;
     int unmap=(int)gpio_dev_unmap(PC_PIN);
-    if (unmap!=BK_OK) { BK_LOGE(PC_TAG,"CLOCK4 unmap rc=%d\r\n",unmap);return unmap; }
+    if (unmap!=BK_OK) { BK_LOGE(PC_TAG,"CLOCK5 unmap rc=%d\r\n",unmap);return unmap; }
     gpio_config_t cfg={.io_mode=GPIO_OUTPUT_ENABLE,.pull_mode=GPIO_PULL_DISABLE,
                        .func_mode=GPIO_SECOND_FUNC_DISABLE};
     rc=bk_gpio_set_config(PC_PIN,&cfg);
@@ -109,7 +109,7 @@ static int pc_init(void)
     rc=bk_gpio_set_output_low(PC_PIN);
     if (rc!=BK_OK) return (int)rc;
     uint32_t reg=PC_P25;
-    BK_LOGI(PC_TAG,"CLOCK4 GPIO unmap=%d cfg=0x%x\r\n",unmap,(unsigned)reg);
+    BK_LOGI(PC_TAG,"CLOCK5 GPIO unmap=%d cfg=0x%x\r\n",unmap,(unsigned)reg);
     /* Keep the output-only configuration throughout the test. */
     pc_low=reg & ~(1u|(1u<<13));
     if (reg & (PC_UNSAFE|PC_OUT)) {
@@ -164,11 +164,11 @@ static int pc_tune(pc_timing *mode)
     for (unsigned i=0;i<sizeof(fixed)/sizeof(fixed[0]);i++) {
         *mode=(pc_timing){fixed[i],0};
         ns=pc_measure(*mode,96);
-        if (!i) { BK_LOGI(PC_TAG,"CLOCK4 FAST slot=%u ns\r\n",ns); }
+        if (!i) { BK_LOGI(PC_TAG,"CLOCK5 FAST slot=%u ns\r\n",ns); }
         if (!ns) return -10;
         if (!i && ns>PC_MAX_NS) return -11;
         if (pc_in_range(ns)) {
-            BK_LOGI(PC_TAG,"CLOCK4 PAD n=%u slot=%u ns\r\n",4*i,ns);
+            BK_LOGI(PC_TAG,"CLOCK5 PAD n=%u slot=%u ns\r\n",4*i,ns);
             return 0;
         }
         if (ns>PC_MAX_NS) break;
@@ -185,7 +185,7 @@ static int pc_tune(pc_timing *mode)
         if (ns<PC_MIN_NS) left=mid+1;
         else right=mid-1;
     }
-    BK_LOGI(PC_TAG,"CLOCK4 SPIN n=%u slot=%u ns\r\n",mode->spin,ns);
+    BK_LOGI(PC_TAG,"CLOCK5 SPIN n=%u slot=%u ns\r\n",mode->spin,ns);
     return pc_in_range(ns)?0:-13;
 }
 
@@ -258,7 +258,7 @@ static int pc_release(int *voted)
     if (!*voted) return 0;
     int rc=bk_pm_module_vote_cpu_freq(PM_DEV_ID_GPIO,PM_CPU_FRQ_DEFAULT);
     if (rc==BK_OK) *voted=0;
-    else { BK_LOGE(PC_TAG,"CLOCK4 release rc=%d\r\n",rc); }
+    else { BK_LOGE(PC_TAG,"CLOCK5 release rc=%d\r\n",rc); }
     return rc;
 }
 
@@ -271,6 +271,14 @@ void pc_set_brightness(unsigned percent)
 
 static void pc_render(unsigned sec, enum pc_status status)
 {
+    if (status==PC_SETUP) {
+        static const uint8_t ap[]={0x7e,9,9,9,0x7e,0,0,0x7f,9,9,9,6};
+        matrix_clear(&panel);
+        for (unsigned x=0;x<sizeof(ap);x++)
+            for (unsigned y=0;y<7;y++)
+                if (ap[x]&(1u<<y)) set_pixel(&panel,10+x,y,4,2,0);
+        return;
+    }
     if (sec==PC_UNSYNCED) {
         static const unsigned x0[]={2,8,19,25};
         matrix_clear(&panel);
@@ -305,14 +313,14 @@ static int pc_display(pc_timing *mode, int *voted)
             if (rc) {
                 /* Wi-Fi traffic can interrupt a burst. Keep the last time
                  * sample and retry the full display, even while offline. */
-                BK_LOGW(PC_TAG,"CLOCK4 display retry rc=%d\r\n",rc);
+                BK_LOGW(PC_TAG,"CLOCK5 display retry rc=%d\r\n",rc);
                 previous=PC_UNSYNCED+1u;
                 mode->shift=NULL;
                 rtos_delay_milliseconds(1000);
                 continue;
             }
             if (now!=PC_UNSYNCED && previous/60u!=now/60u) {
-                BK_LOGI(PC_TAG,"CLOCK4 %02u:%02u retries=%u\r\n",
+                BK_LOGI(PC_TAG,"CLOCK5 %02u:%02u retries=%u\r\n",
                         now/3600u,(now/60u)%60u,retries);
             }
             previous=now;
@@ -325,7 +333,7 @@ static int pc_display(pc_timing *mode, int *voted)
 static void pc_worker(void *arg)
 {
     (void)arg;
-    BK_LOGI(PC_TAG,"CLOCK4 START P25 32x8 GRB limit=%u budget=%u\r\n",
+    BK_LOGI(PC_TAG,"CLOCK5 START P25 32x8 GRB limit=%u budget=%u\r\n",
             MATRIX_MAX_LEVEL,MATRIX_BUDGET);
     pc_timing mode={0};
     int voted=0;
@@ -335,11 +343,11 @@ static void pc_worker(void *arg)
         rc=pc_display(&mode,&voted);
     }
     if (pc_bad_stage) {
-        BK_LOGE(PC_TAG,"CLOCK4 GPIO mismatch stage=%s cfg=0x%x initial=0x%x\r\n",
+        BK_LOGE(PC_TAG,"CLOCK5 GPIO mismatch stage=%s cfg=0x%x initial=0x%x\r\n",
                 pc_bad_stage,(unsigned)pc_bad_reg,(unsigned)pc_low);
     }
     pc_release(&voted);
-    BK_LOGE(PC_TAG,"CLOCK4 STOP code=%d retries=%u\r\n",rc,retries);
+    BK_LOGE(PC_TAG,"CLOCK5 STOP code=%d retries=%u\r\n",rc,retries);
     rtos_delete_thread(NULL);
 }
 
@@ -347,8 +355,8 @@ int main(void)
 {
     bk_init();
     int rc=pc_network_start();
-    if (rc!=BK_OK) { BK_LOGE(PC_TAG,"CLOCK4 network thread failed %d\r\n",rc); }
+    if (rc!=BK_OK) { BK_LOGE(PC_TAG,"CLOCK5 network thread failed %d\r\n",rc); }
     rc=rtos_core0_create_thread(&pc_task,7,"matrix",pc_worker,4096,0);
-    if (rc!=BK_OK) { BK_LOGE(PC_TAG,"CLOCK4 thread failed %d\r\n",rc);return 1; }
+    if (rc!=BK_OK) { BK_LOGE(PC_TAG,"CLOCK5 thread failed %d\r\n",rc);return 1; }
     return 0;
 }

@@ -65,6 +65,7 @@ build_firmware() {
         fail "编译失败，请查看 $root/$app/build.log，勿烧录上一次的固件。"
     fi
     [[ -s "$bin" ]] || fail "未找到完整固件，请检查 $root/$app/build.log。"
+    python3 "$root/tools/pixel_wifi.py" --show
     printf '\n编译完成，固件路径如下\n%s\n' "$bin"
 }
 

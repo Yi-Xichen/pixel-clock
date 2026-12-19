@@ -1,25 +1,15 @@
-"""Collect the network settings locally. Never put secrets in argv or logs."""
-import getpass
+"""Embed the offline setup page and a local AP key. Never read router credentials."""
 import json
 import os
+import re
+import secrets
 import sys
 import tempfile
-import warnings
 from pathlib import Path
 
-HOME_CONFIG = Path.home() / ".config" / "pixel-clock" / "wifi.json"
-HEADER = Path(__file__).resolve().parents[1] / "software/pixel_clock/build/private/wifi_local.h"
-
-
-def validate(ssid, password):
-    if not isinstance(ssid, str) or not isinstance(password, str):
-        raise ValueError
-    if any(c in ssid or c in password for c in ("\x00", "\n", "\r")):
-        raise ValueError
-    name, key = ssid.encode(), password.encode()
-    if not 1 <= len(name) <= 32 or not 8 <= len(key) <= 63:
-        raise ValueError
-    return name, key
+KEY = Path.home() / ".config" / "pixel-clock" / "ap.key"
+APP = Path(__file__).resolve().parents[1] / "software/pixel_clock"
+PRIVATE = APP / "build/private"
 
 
 def private_write(path, data):
@@ -41,34 +31,31 @@ def private_write(path, data):
 
 
 def configure():
-    if not HOME_CONFIG.is_file() or os.getenv("PIXEL_WIFI_SETUP") == "1":
-        if not sys.stdin.isatty():
-            sys.exit("请在虚拟机的交互式 Bash 中执行 PIXEL_WIFI_SETUP=1 pixelbuild。")
-        print("首次配置 2.4 GHz Wi-Fi。凭据保存在本机，并编入固件，请勿公开固件。")
-        ssid = input("Wi-Fi 名称（SSID）> ")
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", getpass.GetPassWarning)
-            key = getpass.getpass("Wi-Fi 密码（不回显）> ")
-        name, password = validate(ssid, key)
-        private_write(HOME_CONFIG, json.dumps({"ssid": ssid, "password": key}).encode())
-    else:
-        if HOME_CONFIG.is_symlink():
-            raise ValueError
-        HOME_CONFIG.chmod(0o600)
-        cfg = json.loads(HOME_CONFIG.read_text(encoding="utf-8"))
-        name, password = validate(cfg["ssid"], cfg["password"])
-
-    # Numeric byte arrays avoid C escaping, including in UTF-8 SSIDs.
-    def literal(buf):
-        return "{" + ",".join(str(b) for b in buf) + ",0}"
-    header = ("/* Local only. Do not publish. */\n"
-              "static const unsigned char pc_ssid[] = " + literal(name) + ";\n"
-              "static const unsigned char pc_key[] = " + literal(password) + ";\n")
-    private_write(HEADER, header.encode("ascii"))
+    if KEY.is_symlink():
+        raise ValueError
+    key = KEY.read_text("ascii").strip() if KEY.exists() else secrets.token_hex(8)
+    if not re.fullmatch("[0-9a-f]{16}", key):
+        raise ValueError
+    private_write(KEY, (key + "\n").encode("ascii"))
+    parts = (APP / "ap/setup.html").read_text("utf-8").split("<!--saved-->")
+    if len(parts) != 3:
+        raise ValueError
+    header = 'static const char pc_setup_key[] = "' + key + '";\n'
+    for name, part in zip(("start", "saved", "end"), parts):
+        header += "static const char page_" + name + "[] =\n"
+        header += "\n".join(json.dumps(line, ensure_ascii=False)
+                            for line in part.splitlines(keepends=True)) + ";\n"
+    private_write(PRIVATE / "wifi_local.h", header.encode("utf-8"))
 
 
 if __name__ == "__main__":
     try:
-        configure()
-    except (ValueError, TypeError, KeyError, EOFError, OSError, KeyboardInterrupt, getpass.GetPassWarning):
-        sys.exit("Wi-Fi 配置失败。SSID 为 1～32 字节，密码为 8～63 字节。请检查文件权限并执行 PIXEL_WIFI_SETUP=1 pixelbuild。")
+        if sys.argv[1:] == ["--show"]:
+            if sys.stderr.isatty():
+                print("热点 PixelClock-Setup  密码 " + KEY.read_text("ascii").strip(),
+                      file=sys.stderr)
+                print("手机连接后访问 http://192.168.4.1/ ，请勿公开热点密码或固件。", file=sys.stderr)
+        else:
+            configure()
+    except (ValueError, OSError):
+        sys.exit("无法生成配网页面或读取热点密码，请检查 ~/.config/pixel-clock/ap.key 和工程目录权限。")
