@@ -26,7 +26,8 @@ build_static() (
     project="$stage/p25_static"
     mkdir -p "$project/ap" "$dest"
     cp -R "$app"/{Makefile,CMakeLists.txt,pj_config.mk,cp,partitions} "$project/"
-    cp -R "$app"/ap/{config,CMakeLists.txt} "$project/ap/"
+    cp -R "$app/ap/config" "$project/ap/"
+    printf '%s\n' 'armino_component_register(SRCS "ap_main.c" INCLUDE_DIRS ".")' > "$project/ap/CMakeLists.txt"
     cp "$app/ap/p25_static.c" "$project/ap/ap_main.c"
     if ! make -C "$project" bk7258 SDK_DIR="$root/$sdk" 2>&1 | tee "$log"; then
         fail "静态测试编译失败，请检查 $root/$log。不要烧录旧文件。"
@@ -55,6 +56,11 @@ build_firmware() {
         0) ;;
         *) fail 'P25_STATIC 只支持 0 或 1。' ;;
     esac
+    # The ignored header is generated locally, never passed as compiler flags.
+    umask 077
+    git check-ignore -q "$app/build/private/wifi_local.h" ||
+        fail 'Wi-Fi 本地配置目录没有被 Git 忽略，已停止。'
+    python3 "$root/tools/pixel_wifi.py"
     if ! make -C "$app" bk7258 SDK_DIR="$root/$sdk" 2>&1 | tee "$app/build.log"; then
         fail "编译失败，请查看 $root/$app/build.log，勿烧录上一次的固件。"
     fi

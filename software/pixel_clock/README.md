@@ -1,28 +1,39 @@
-# 桌面像素时钟 · MATRIX3
+# 桌面像素时钟 · CLOCK4
 
-BK7258 AP 通过 GPIO25 和 U22 驱动一块 32×8 的 WS2812B 灯板。**断电接线，数据线连接 DIN，确认极性与共地。**
-从正面看，灯板长边水平，第 1 颗位于左上角。普通编译包含走线测试和演示时钟。请保留已验证的首灯固件，以便切回测试。
+BK7258 AP 通过 GPIO25 和 U22 驱动一块 32×8 的 WS2812B 灯板。断电接线，数据线接 DIN，确认极性与共地。正面横放时，起点在左上角，逐列蛇形排列。保留已实板验证的 [V3.0 流水和演示时钟](https://github.com/Yi-Xichen/pixel-clock/tree/stable/v3.0)。
 
-## 烧录后看什么
+## 从 V3 升级
 
-1. 串口设为 115200 8N1，复位后检查 `MATRIX3 START`。程序先清屏，让第 1 颗依次显示红、绿、蓝、熄灭，每种约一秒。若实物颜色与日志不符，记下顺序。
-2. 单个光点沿物理串联顺序从第 1 颗走到第 256 颗，与时钟的坐标映射无关。普通位置为绿色，**1、8、9、32、33、256** 号位置用红色停留约 0.9 秒。记录第 2、9、33 颗的位置。串口 `CHASE` 使用从 1 开始的编号。
-3. 开机约半分钟后，屏幕从 `12:34` 开始演示走时，冒号每秒切换一次。时间按 AON RTC 的经过时长计算，复位后重新开始，未联网校时。若数字错位，按下表核对走线。
-4. 复位可重看整段测试。若光点中途跳回左上角、闪烁或无法走到末尾，请保存 `CHASE`、`retries`、`STOP` 日志和灯板照片。
+在已安装别名的虚拟机 Bash 中执行。工具同步 dev 后会自动加载新版本。
 
-## 左上角起点的走线
+```bash
+pixelbuild
+```
 
-从正面看，表中行列从 1 开始。修改 `ap/ap_main.c` 中的 `PC_LAYOUT` 后用 `pixelbuild --local` 编译。默认暂用按列蛇形。
+首次编译按提示输入 2.4 GHz Wi-Fi 的 SSID 和密码。名称为 1～32 个 UTF-8 字节，密码为 8～63 个字节，输入密码时屏幕不显示字符。暂不支持开放网络或需要网页登录的网络。编译成功后烧录终端最后一行打印的 `all-app.bin`。更换网络或输错密码时，重新编译并烧录。
 
-| 第 2 颗方向 | 换列或换行的位置 | PC_LAYOUT |
+```bash
+PIXEL_WIFI_SETUP=1 pixelbuild
+```
+
+凭据以明文保存在虚拟机的 `~/.config/pixel-clock/wifi.json`，权限为 600。编译时生成 Git 已忽略的 `build/private/wifi_local.h`，密码也会进入固件。请勿分享配置、构建目录、固件或含凭据的调试日志。普通编译需要 Python 3。静态电平测试不读取配网信息。
+
+## 开机和校时
+
+使用 115200 8N1 查看串口。开机直接进入时钟，不再播放流水。首次取得有效时间前显示 `--:--`，不会显示虚构时间。
+
+| 显示状态 | 串口提示 | 含义 |
 |---|---|---|
-| 向下 | 第 9 颗在第 2 列最下方 | COLUMN_SNAKE |
-| 向下 | 第 9 颗在第 2 列最上方 | COLUMN_STRAIGHT |
-| 向右 | 第 33 颗在第 2 行最右端 | ROW_SNAKE |
-| 向右 | 第 33 颗在第 2 行最左端 | ROW_STRAIGHT |
+| 右下角橙点 | `CLOCK4 WIFI joining` 或 `WIFI offline` | 等待 Wi-Fi 和 IPv4 地址 |
+| 右下角蓝点 | `CLOCK4 WIFI got IPv4` 或 `NTP unavailable` | 等待网络校时 |
+| 状态点熄灭 | `CLOCK4 NTP OK UTC+8` | 当前这一轮已校时 |
 
-`ap/matrix.h` 中的 `set_pixel(&panel,x,y,r,g,b)` 使用零起点，x 为 0 到 31，y 为 0 到 7。越界写入会被忽略。
-每个颜色通道上限为 8/255，`PC_BRIGHTNESS` 调节受限后的百分比。发送前按比例限制全帧 RGB 数值总和不超过 384。这是软件亮度限制，无法测量或保证实际供电电流。
+显示 24 小时制北京时间（UTC+8），冒号每秒切换。校时后按 AON RTC 经过时间走时，**断网仍走时，断电或复位后需重新校时**。RTC 未经外部校准，离线时间越长偏差可能越大。
+
+- SDK 自动重连。连续 90 秒没有 IPv4 地址时重新启动 STA。若一直显示橙点，检查 Wi-Fi 名称、密码、信号和路由器 DHCP。
+- 获取 IPv4 后按顺序尝试 `ntp.aliyun.com` 和 `time.cloudflare.com`。成功后每 6 小时校时，断线重连后立即重试。两台服务器均失败则 60 秒后重试。持续蓝点时检查 DNS 和出站 UDP 123。
+- 网络任务与显示任务分开。校时采用 SNTP，校验服务器模式、层级、请求对应关系与响应时间，未启用认证。仅用于桌面显示。
+- 保留 V3 的亮度限制。应用层可调用 `pc_set_brightness(0..100)`，0 为熄屏，100 仍受单通道 8/255 和全帧通道和 384 限制。尚未绑定实体按键。
 
 ## 在已有 Ubuntu 虚拟机上编译
 
@@ -68,34 +79,20 @@ P25_STATIC=1 pixelbuild
 
 若 U22 输入正常而输出异常，检查 U22 第 1 脚 OE# 是否约 0 V、第 5 脚 VCC 是否约 5 V。参见 [74AHCT1G125 数据手册](https://assets.nexperia.com/documents/data-sheet/74AHC_AHCT1G125.pdf)。
 
-恢复矩阵测试时，直接执行 `pixelbuild`，烧录常规路径下的 `build/bk7258/pixel_clock/package/all-app.bin`，然后断电接回灯板。
+恢复联网时钟时，直接执行 `pixelbuild`，烧录常规路径下的 `build/bk7258/pixel_clock/package/all-app.bin`，然后断电接回灯板。
 
-## 发送时序与故障定位
+## 显示驱动和测试
 
-P25 对应 U18 第 9 脚，U22 第 2 脚是输入，第 4 脚接 U21 第 3、4 脚 DIN_5V。见[原理图](../../SCH_Schematic1_2026-12-17.pdf)。
-程序按 GRB 高位优先发送，每位四段。启动时请求 320 MHz 并用 AON RTC 估算平均每段时长。每帧先保持低电平复测，仅当结果落在 302 至 328 ns 才发送。
-实际脉宽仍需示波器确认。时钟演示期间每次刷新完成后释放本程序的提频请求。
+AP 入口为 `ap/ap_main.c`。与 V3 一样，P25 每次发送 4 颗再恢复本核中断。过长的中断会触发整帧重发。网络活动期间若出现 `display retry`，程序会重新校准重试。反复失败或出现 `STOP` 时请保留相关 CLOCK4 日志，先检查是否需要遮盖敏感信息。
 
-整帧有 6144 位，数据部分约 7.7 ms。每发送 4 颗灯就恢复本核中断一次，每段屏蔽约 120 µs。
-若一组发送及其间隔合计超过 200 µs，程序丢弃本次尝试，等待后从第 1 颗重发。每帧最多尝试 5 次。
-`retries` 是累计重试数。此方法无法排除所有中断造成的波形误差。最终灯板显示以实测为准。
-
-| STOP code | 排查方向 |
-|---|---|
-| -10 | 无有效计时样本 |
-| -11、-13、-14 | 连续写入过慢、无匹配延时档或复测漂移 |
-| -15 | 分组耗时反复超限，可能发生长中断 |
-| -25 | GPIO 配置异常，保留 `GPIO mismatch` 的阶段和寄存器值 |
-
-## 在主机上测试
-
-在本目录执行，无需连接主板。第二项使用模拟 GPIO 和 RTC，覆盖流水、整帧重试、引脚异常与计时失败。
+在本目录执行主机测试，无需连接主板。覆盖矩阵映射、GRB 编码、亮度限制、NTP 报文检查、跨日和离线走时、模拟发送与重试。
 
 ```bash
-cc -std=c11 -O2 -Wall -Wextra -Werror tests/test_matrix.c -o /tmp/test_matrix && /tmp/test_matrix
-cc -std=c11 -O2 -Wall -Wextra -Werror tests/test_transport.c -o /tmp/test_transport && /tmp/test_transport
+for f in tests/test_*.c; do
+    cc -std=c11 -O2 -Wall -Wextra -Werror "$f" -o /tmp/pixel-test && /tmp/pixel-test || break
+done
 ```
 
-AP 入口位于 `ap/ap_main.c`。CP、构建模板、配置及分区基于
+CP、构建模板、配置及分区基于
 [Beken SDK projects/app](https://github.com/bekencorp/bk_avdk_smp/tree/c3b560f3b972db7bf3883edaffa3b49060a865cd/projects/app)。
 上游许可见 [SDK LICENSE](../bk_avdk_smp/LICENSE)。

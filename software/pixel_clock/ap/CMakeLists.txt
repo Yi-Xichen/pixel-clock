@@ -1,1 +1,3 @@
-armino_component_register(SRCS "ap_main.c" INCLUDE_DIRS ".")
+armino_component_register(SRCS "ap_main.c" "clock_net.c"
+                          INCLUDE_DIRS "."
+                          PRIV_REQUIRES bk_wifi bk_netif lwip_intf_v2_1)

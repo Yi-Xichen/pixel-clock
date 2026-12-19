@@ -2,18 +2,42 @@
 #define main fw_entry
 #include "../ap/ap_main.c"
 #undef main
-int main(void){
-    assert(!pc_init());pc_timing mode={0};int voted=0;
-    assert(!pc_vote(&voted));overruns=1;
-    assert(!pc_scan(&mode) && frames==262 && retries==1 && !mask);
-    matrix_clock(&panel,45240);
-    assert(!pc_present(&mode) && frames==263);
-    overruns=5;assert(pc_present(&mode)==-15 && frames==263 && !mask);
-    freeze=1;assert(pc_present(&mode)==-10 && !mask);freeze=0;
-    slow=1;assert(pc_present(&mode)==-11);slow=0;
+
+static uint32_t sample;
+int pc_network_start(void){return 0;}
+uint32_t pc_time_sample(void){return sample;}
+enum pc_status pc_network_status(void){return PC_JOINING;}
+
+int main(void)
+{
+    assert(!pc_init());
+    pc_timing mode={0};
+    int voted=0;
+    unsigned dot=matrix_index(panel.layout,31,7);
+    pc_render(PC_UNSYNCED,PC_JOINING);
+    assert(panel.pixels[dot].r==5 && panel.pixels[matrix_index(panel.layout,3,3)].b==4);
+    pc_render(PC_UNSYNCED,PC_WAIT_NTP);
+    assert(panel.pixels[dot].b==5);
+    pc_render(45240,PC_SYNCED);
+    assert(!panel.pixels[dot].b && !panel.pixels[dot].r);
+    pc_set_brightness(101);
+    assert(brightness==100);
+    pc_set_brightness(50);
+    assert(brightness==50);
+    assert(!pc_vote(&voted));
+    overruns=1;
+    assert(!pc_present(&mode) && frames==1 && retries==1 && !mask);
+    overruns=5;
+    assert(pc_present(&mode)==-15 && frames==1 && !mask);
+    freeze=1;
+    assert(pc_present(&mode)==-10 && !mask);
+    freeze=0; slow=1;
+    assert(pc_present(&mode)==-11);
+    slow=0;
+    sample=1; /* already synchronised, now offline */
     unsigned before=frames;
-    assert(pc_demo(&mode,&voted)==-25 && !mask && pixels==4);
-    assert(frames>=before+3 && !strcmp(pc_bad_stage,"send"));
+    assert(pc_display(&mode,&voted)==-25 && !mask && pixels==4);
+    assert(panel.brightness==50 && frames>=before+3 && !strcmp(pc_bad_stage,"send"));
     assert(!pc_release(&voted)&&!boost&&requests==releases);
-    puts("Transport simulation passed");
+    puts("PASS: waiting, offline clock, brightness, frame retries and fault stop");
 }

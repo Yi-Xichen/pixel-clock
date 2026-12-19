@@ -13,6 +13,7 @@
 #endif
 
 #include "matrix.h"
+#include "clock_app.h"
 
 #define PC_TAG "matrix"
 #define PC_LAYOUT COLUMN_SNAKE
@@ -100,7 +101,7 @@ static int pc_init(void)
     bk_err_t rc=bk_gpio_driver_init();
     if (rc!=BK_OK) return (int)rc;
     int unmap=(int)gpio_dev_unmap(PC_PIN);
-    if (unmap!=BK_OK) { BK_LOGE(PC_TAG,"MATRIX3 unmap rc=%d\r\n",unmap);return unmap; }
+    if (unmap!=BK_OK) { BK_LOGE(PC_TAG,"CLOCK4 unmap rc=%d\r\n",unmap);return unmap; }
     gpio_config_t cfg={.io_mode=GPIO_OUTPUT_ENABLE,.pull_mode=GPIO_PULL_DISABLE,
                        .func_mode=GPIO_SECOND_FUNC_DISABLE};
     rc=bk_gpio_set_config(PC_PIN,&cfg);
@@ -108,7 +109,7 @@ static int pc_init(void)
     rc=bk_gpio_set_output_low(PC_PIN);
     if (rc!=BK_OK) return (int)rc;
     uint32_t reg=PC_P25;
-    BK_LOGI(PC_TAG,"MATRIX3 GPIO unmap=%d cfg=0x%x\r\n",unmap,(unsigned)reg);
+    BK_LOGI(PC_TAG,"CLOCK4 GPIO unmap=%d cfg=0x%x\r\n",unmap,(unsigned)reg);
     /* Keep the output-only configuration throughout the test. */
     pc_low=reg & ~(1u|(1u<<13));
     if (reg & (PC_UNSAFE|PC_OUT)) {
@@ -163,11 +164,11 @@ static int pc_tune(pc_timing *mode)
     for (unsigned i=0;i<sizeof(fixed)/sizeof(fixed[0]);i++) {
         *mode=(pc_timing){fixed[i],0};
         ns=pc_measure(*mode,96);
-        if (!i) { BK_LOGI(PC_TAG,"MATRIX3 FAST slot=%u ns\r\n",ns); }
+        if (!i) { BK_LOGI(PC_TAG,"CLOCK4 FAST slot=%u ns\r\n",ns); }
         if (!ns) return -10;
         if (!i && ns>PC_MAX_NS) return -11;
         if (pc_in_range(ns)) {
-            BK_LOGI(PC_TAG,"MATRIX3 PAD n=%u slot=%u ns\r\n",4*i,ns);
+            BK_LOGI(PC_TAG,"CLOCK4 PAD n=%u slot=%u ns\r\n",4*i,ns);
             return 0;
         }
         if (ns>PC_MAX_NS) break;
@@ -184,7 +185,7 @@ static int pc_tune(pc_timing *mode)
         if (ns<PC_MIN_NS) left=mid+1;
         else right=mid-1;
     }
-    BK_LOGI(PC_TAG,"MATRIX3 SPIN n=%u slot=%u ns\r\n",mode->spin,ns);
+    BK_LOGI(PC_TAG,"CLOCK4 SPIN n=%u slot=%u ns\r\n",mode->spin,ns);
     return pc_in_range(ns)?0:-13;
 }
 
@@ -241,36 +242,6 @@ static int pc_present(pc_timing *mode)
     return rc;
 }
 
-/* The first three colors and the chase address physical LEDs directly,
- * independent of row/column order. Hold at the first two possible bends. */
-static int pc_scan(pc_timing *mode)
-{
-    static const struct {const char *name; unsigned r,g,b;} test[]={
-        {"CLEAR",0,0,0},{"RED",8,0,0},{"GREEN",0,8,0},{"BLUE",0,0,8},{"OFF",0,0,0}
-    };
-    matrix_clear(&panel);
-    for (unsigned i=0;i<sizeof(test)/sizeof(test[0]);i++) {
-        matrix_set_led(&panel,0,test[i].r,test[i].g,test[i].b);
-        int rc=pc_present(mode);
-        if (rc) return rc;
-        BK_LOGI(PC_TAG,"MATRIX3 LED 1 %s\r\n",test[i].name);
-        rtos_delay_milliseconds(1000);
-    }
-    for (unsigned n=1;n<=MATRIX_COUNT;n++) {
-        int mark=n==1 || n==8 || n==9 || n==32 || n==33 || n==MATRIX_COUNT;
-        matrix_clear(&panel);
-        matrix_set_led(&panel,n-1,mark?8:0,mark?0:6,0);
-        int rc=pc_present(mode);
-        if (rc) return rc;
-        if (mark || n%32==0) {
-            BK_LOGI(PC_TAG,"MATRIX3 CHASE %u/256 retries=%u\r\n",n,retries);
-        }
-        rtos_delay_milliseconds(mark?900:65);
-    }
-    matrix_clear(&panel);
-    return pc_present(mode);
-}
-
 static int pc_vote(int *voted)
 {
     if (*voted) return 0;
@@ -287,34 +258,65 @@ static int pc_release(int *voted)
     if (!*voted) return 0;
     int rc=bk_pm_module_vote_cpu_freq(PM_DEV_ID_GPIO,PM_CPU_FRQ_DEFAULT);
     if (rc==BK_OK) *voted=0;
-    else { BK_LOGE(PC_TAG,"MATRIX3 release rc=%d\r\n",rc); }
+    else { BK_LOGE(PC_TAG,"CLOCK4 release rc=%d\r\n",rc); }
     return rc;
 }
 
-/* Demonstration only. No network, credentials, or assumed wall-clock time.
- * Measure elapsed time so rendering cost does not accumulate as clock drift. */
-static int pc_demo(pc_timing *mode, int *voted)
+static unsigned brightness=PC_BRIGHTNESS;
+
+void pc_set_brightness(unsigned percent)
 {
-    const uint64_t start=bk_aon_rtc_get_us();
-    uint32_t previous=86400u;
-    BK_LOGI(PC_TAG,"MATRIX3 DEMO 12:34 top-left layout=%u, no time sync\r\n",
-            (unsigned)panel.layout);
+    __atomic_store_n(&brightness,percent>100u ? 100u : percent,__ATOMIC_RELAXED);
+}
+
+static void pc_render(unsigned sec, enum pc_status status)
+{
+    if (sec==PC_UNSYNCED) {
+        static const unsigned x0[]={2,8,19,25};
+        matrix_clear(&panel);
+        for (unsigned i=0;i<4;i++)
+            for (unsigned x=1;x<4;x++) set_pixel(&panel,x0[i]+x,3,0,2,4);
+        set_pixel(&panel,15,2,4,1,0);
+        set_pixel(&panel,15,4,4,1,0);
+    } else {
+        matrix_clock(&panel,sec);
+    }
+    if (status==PC_JOINING) set_pixel(&panel,31,7,5,1,0);
+    if (status==PC_WAIT_NTP) set_pixel(&panel,31,7,0,0,5);
+}
+
+static int pc_display(pc_timing *mode, int *voted)
+{
+    uint32_t previous=PC_UNSYNCED+1u;
+    enum pc_status old_status=PC_JOINING;
     while (1) {
-        uint64_t elapsed=(bk_aon_rtc_get_us()-start)/1000000u;
-        unsigned now=(unsigned)((elapsed+12u*3600u+34u*60u)%86400u);
-        if (previous!=now) {
-            matrix_clock(&panel,now);
+        uint32_t sample=pc_time_sample();
+        uint32_t now=pc_local_seconds(sample,bk_aon_rtc_get_us());
+        enum pc_status status=pc_network_status();
+        unsigned level=__atomic_load_n(&brightness,__ATOMIC_RELAXED);
+        if (previous!=now || status!=old_status || level!=panel.brightness) {
+            panel.brightness=level;
+            pc_render(now,status);
             int rc=pc_vote(voted);
-            if (rc) return rc;
-            rc=pc_present(mode);
-            if (rc) return rc;
-            rc=pc_release(voted);
-            if (rc) return rc;
-            if (previous/60u!=now/60u) {
-                BK_LOGI(PC_TAG,"MATRIX3 HH=%u MM=%u retries=%u\r\n",
+            if (!rc) rc=pc_present(mode);
+            int release=pc_release(voted);
+            if (release) return release;
+            if (rc==-25) return rc;
+            if (rc) {
+                /* Wi-Fi traffic can interrupt a burst. Keep the last time
+                 * sample and retry the full display, even while offline. */
+                BK_LOGW(PC_TAG,"CLOCK4 display retry rc=%d\r\n",rc);
+                previous=PC_UNSYNCED+1u;
+                mode->shift=NULL;
+                rtos_delay_milliseconds(1000);
+                continue;
+            }
+            if (now!=PC_UNSYNCED && previous/60u!=now/60u) {
+                BK_LOGI(PC_TAG,"CLOCK4 %02u:%02u retries=%u\r\n",
                         now/3600u,(now/60u)%60u,retries);
             }
             previous=now;
+            old_status=status;
         }
         rtos_delay_milliseconds(50);
     }
@@ -323,30 +325,30 @@ static int pc_demo(pc_timing *mode, int *voted)
 static void pc_worker(void *arg)
 {
     (void)arg;
-    BK_LOGI(PC_TAG,"MATRIX3 START P25 32x8 GRB limit=%u budget=%u\r\n",
+    BK_LOGI(PC_TAG,"CLOCK4 START P25 32x8 GRB limit=%u budget=%u\r\n",
             MATRIX_MAX_LEVEL,MATRIX_BUDGET);
     pc_timing mode={0};
     int voted=0;
     int rc=pc_init();
     if (!rc) {
         rtos_delay_milliseconds(500);
-        rc=pc_vote(&voted);
+        rc=pc_display(&mode,&voted);
     }
-    if (!rc) rc=pc_scan(&mode);
-    if (!rc) rc=pc_demo(&mode,&voted);
     if (pc_bad_stage) {
-        BK_LOGE(PC_TAG,"MATRIX3 GPIO mismatch stage=%s cfg=0x%x initial=0x%x\r\n",
+        BK_LOGE(PC_TAG,"CLOCK4 GPIO mismatch stage=%s cfg=0x%x initial=0x%x\r\n",
                 pc_bad_stage,(unsigned)pc_bad_reg,(unsigned)pc_low);
     }
     pc_release(&voted);
-    BK_LOGE(PC_TAG,"MATRIX3 STOP code=%d retries=%u\r\n",rc,retries);
+    BK_LOGE(PC_TAG,"CLOCK4 STOP code=%d retries=%u\r\n",rc,retries);
     rtos_delete_thread(NULL);
 }
 
 int main(void)
 {
     bk_init();
-    int rc=rtos_core0_create_thread(&pc_task,7,"matrix",pc_worker,4096,0);
-    if (rc!=BK_OK) { BK_LOGE(PC_TAG,"MATRIX3 thread failed %d\r\n",rc);return 1; }
+    int rc=pc_network_start();
+    if (rc!=BK_OK) { BK_LOGE(PC_TAG,"CLOCK4 network thread failed %d\r\n",rc); }
+    rc=rtos_core0_create_thread(&pc_task,7,"matrix",pc_worker,4096,0);
+    if (rc!=BK_OK) { BK_LOGE(PC_TAG,"CLOCK4 thread failed %d\r\n",rc);return 1; }
     return 0;
 }
