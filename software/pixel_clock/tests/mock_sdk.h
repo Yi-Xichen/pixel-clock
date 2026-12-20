@@ -56,7 +56,24 @@ int bk_pm_module_vote_cpu_freq(int d,int f){
 }
 static unsigned tick_period=320000, extra_ns=700000;
 #define PC_TICK_LOAD (tick_period-1u)
-#define PC_TICK_VAL ((uint32_t)(tick_period-1u-(now*320/1000)%tick_period))
+static uint32_t test_trace,test_ctrl,cycle_offset,cycle_reg,tick_reg;
+static unsigned stopped;
+#define PC_TICK_PTR (&tick_reg)
+#define PC_CYCLE_PTR (&cycle_reg)
+#define PC_DEMCR test_trace
+#define PC_DWT_CTRL test_ctrl
+#define PC_SYNC() ((void)0)
+static uint32_t pc_mock_sample(volatile const uint32_t *ptr)
+{
+    assert(mask);
+    if (ptr==PC_CYCLE_PTR) {
+        assert((test_trace & (1u<<24)) && (test_ctrl & 1u));
+        return stopped ? 0 : cycle_offset+(uint32_t)(now*320/1000);
+    }
+    assert(ptr==PC_TICK_PTR);
+    return (uint32_t)(tick_period-1u-(now*320/1000)%tick_period);
+}
+#define PC_SAMPLE(ptr) pc_mock_sample(ptr)
 uint64_t bk_aon_rtc_get_us(void){assert(!mask || !group || group==MATRIX_COUNT);now+=530;return freeze?0:now/30518*30518/1000;}
 static unsigned stalls;
 static uint32_t pc_fast(uint32_t word,uint32_t hi,uint32_t lo,unsigned spin){

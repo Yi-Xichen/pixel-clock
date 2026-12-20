@@ -65,7 +65,12 @@ static inline void pc_write(uint32_t v) { PC_P25=v; }
 /* Same read-only LOAD and VAL registers as the SDK FreeRTOS CM33 port.
  * Never read CTRL (clears COUNTFLAG), reset VAL or change the RTOS tick. */
 #define PC_TICK_LOAD (*(volatile const uint32_t *)(uintptr_t)0xe000e014u)
-#define PC_TICK_VAL  (*(volatile const uint32_t *)(uintptr_t)0xe000e018u)
+#define PC_TICK_PTR ((volatile const uint32_t *)(uintptr_t)0xe000e018u)
+#define PC_DEMCR (*(volatile uint32_t *)(uintptr_t)0xe000edfcu)
+#define PC_DWT_CTRL (*(volatile uint32_t *)(uintptr_t)0xe0001000u)
+#define PC_CYCLE_PTR ((volatile const uint32_t *)(uintptr_t)0xe0001004u)
+#define PC_SAMPLE(ptr) (*(ptr))
+#define PC_SYNC() __asm volatile("dsb\n\tisb" ::: "memory")
 
 /* Four peripheral accesses per bit. The 24th bit ends with a GPIO
  * read in place of the redundant fourth LOW store. The third store has
@@ -155,6 +160,8 @@ static int pc_in_range(unsigned ns)
 static struct {
     unsigned tx,rejected,replayed,outliers,slot,last_us;
     unsigned post,probed,spikes,peak_ns,peak_pixel;
+    unsigned systick_period,cycles,unavailable,invalid,drift,reference_us;
+    unsigned holdoff,skipped;
     uint64_t next_log;
 } led_stats;
 
@@ -216,29 +223,72 @@ static int pc_tune(pc_timing *mode)
     return pc_in_range(ns)?0:-13;
 }
 
-/* Take one read-only SysTick sample per pixel, after the falling edge.
- * The two RTC calls bracket the complete stream INSIDE the IRQ mask.
- * No RTOS calls, locks or logging between pixels. */
+/* BK7258 AP defaults to CONFIG_SYSTICK_32K. At that rate a pixel
+ * spans about one tick. Try the CM33 cycle counter instead, without
+ * resetting it or changing SysTick, RTOS timekeeping or watchpoints.
+ * Both setup and teardown run on the transmitting core with IRQs masked. */
+#define PC_TRACE_EN (1u<<24)
+#define PC_NO_CYC (1u<<25)
+#define PC_CYC_EN 1u
 typedef struct {
     uint64_t begin,end;
     uint32_t period;
+    unsigned cycles,restore_trace,restore_cycles;
 } pc_window;
 
+static inline void pc_counter_start(pc_window *w)
+{
+    w->period=PC_TICK_LOAD+1u;
+    w->cycles=w->restore_trace=w->restore_cycles=0;
+#if !defined(CONFIG_SYSTICK_32K) || !CONFIG_SYSTICK_32K
+    if (w->period>=2048u) return;
+#endif
+    if (!(PC_DEMCR & PC_TRACE_EN)) {
+        PC_DEMCR |= PC_TRACE_EN;
+        PC_SYNC();
+        if (!(PC_DEMCR & PC_TRACE_EN)) return;
+        w->restore_trace=1;
+    }
+    if (PC_DWT_CTRL & PC_NO_CYC) return;
+    if (!(PC_DWT_CTRL & PC_CYC_EN)) {
+        PC_DWT_CTRL |= PC_CYC_EN;
+        PC_SYNC();
+        w->restore_cycles=1;
+    }
+    if (PC_DWT_CTRL & PC_CYC_EN) w->cycles=1;
+}
+
+static inline void pc_counter_stop(pc_window *w)
+{
+    if (w->restore_cycles) PC_DWT_CTRL &= ~PC_CYC_EN;
+    if (w->restore_trace) PC_DEMCR &= ~PC_TRACE_EN;
+    if (w->restore_cycles || w->restore_trace) PC_SYNC();
+    if (PC_TICK_LOAD+1u!=w->period) w->period=0;
+#if defined(CONFIG_SYSTICK_32K) && CONFIG_SYSTICK_32K
+    /* A long tickless reload does not make the slow clock usable. */
+    if (!w->cycles && w->period>=2048u) w->period=0;
+#endif
+}
+
+/* Select one register before the first edge. Each inter-pixel gap
+ * contains a single read, no timer polling or logging. */
 PC_RAM_FN
 static int pc_stream(pc_timing mode,pc_window *window)
 {
     const uint32_t hi=pc_low|PC_OUT;
     uint32_t old=pc_mask();
-    window->period=PC_TICK_LOAD+1u;
+    pc_counter_start(window);
+    volatile const uint32_t *counter=window->cycles ? PC_CYCLE_PTR : PC_TICK_PTR;
     window->begin=bk_aon_rtc_get_us();
     uint32_t reg=PC_P25;
-    edge_ticks[0]=PC_TICK_VAL;
+    edge_ticks[0]=PC_SAMPLE(counter);
     for (unsigned i=0;i<MATRIX_COUNT;i++) {
         if ((reg^pc_low)&PC_CFG_MASK) break;
         reg=mode.shift(wire[i],hi,pc_low,mode.spin);
-        edge_ticks[i+1]=PC_TICK_VAL;
+        edge_ticks[i+1]=PC_SAMPLE(counter);
     }
     if ((reg^pc_low)&PC_CFG_MASK) {
+        pc_counter_stop(window);
         pc_restore(old);
         pc_bad_reg=reg;
         pc_bad_stage="send";
@@ -246,38 +296,63 @@ static int pc_stream(pc_timing mode,pc_window *window)
     }
     pc_write(pc_low);
     window->end=bk_aon_rtc_get_us();
-    if (PC_TICK_LOAD+1u!=window->period) window->period=0;
+    pc_counter_stop(window);
     pc_restore(old);
     return 0;
 }
 
-/* Compare the slowest pixel with the other 255 on this same frame.
- * The timer may be disabled or clocked from 32 kHz on other SDK builds.
- * Reject inconclusive counts and short reload periods rather than
- * treating timer wrap, low resolution or a stopped timer as a stall. */
-static unsigned pc_pixel_delay(unsigned period,unsigned elapsed_us)
+/* Unsigned subtraction handles CYCCNT wrap. The SysTick down-counter
+ * reloads at its own period. Reject stopped, coarse or inconsistent
+ * samples before computing the peak against the other 255 pixels. */
+static unsigned pc_pixel_delay(const pc_window *w,unsigned elapsed_us)
 {
-    if (period<2048u || !elapsed_us || elapsed_us>20000u) return 0;
+    unsigned period=w->period;
+    led_stats.systick_period=period;
+    if (!w->cycles && period<2048u) {
+        ++led_stats.unavailable;
+        return 0;
+    }
+    if (!elapsed_us || elapsed_us>20000u) goto invalid;
     unsigned total=0,peak=0,pos=0;
     for (unsigned i=0;i<MATRIX_COUNT;i++) {
-        unsigned a=edge_ticks[i],b=edge_ticks[i+1];
-        if (a>=period || b>=period) return 0;
-        unsigned delta=(a>=b) ? a-b : a+period-b;
-        if (!delta || delta>65535u) return 0;
+        uint32_t a=edge_ticks[i],b=edge_ticks[i+1],delta;
+        if (w->cycles) delta=b-a;
+        else {
+            if (a>=period || b>=period) goto invalid;
+            delta=(a>=b) ? a-b : a+period-b;
+        }
+        if (!delta || delta>65535u) goto invalid;
         total+=delta;
         if (delta>peak) { peak=delta; pos=i; }
     }
     unsigned mean=(total-peak)/(MATRIX_COUNT-1u);
-    if (mean<512u || mean>period/3u) return 0;
+    if (mean<512u || (!w->cycles && mean>period/3u)) goto invalid;
     ++led_stats.probed;
+    led_stats.cycles+=w->cycles;
     unsigned excess=(unsigned)(((uint64_t)(peak-mean)*elapsed_us*1000u)/total);
     if (excess>led_stats.peak_ns) {
         led_stats.peak_ns=excess;
         led_stats.peak_pixel=pos;
     }
-    /* CPU timing cannot verify the waveform at DIN. */
-    if (excess<400u) return 0;
+    /* This is a timing heuristic, not a measurement of the DIN voltage. */
+    if (excess<250u) return 0;
     ++led_stats.spikes;
+    return 1;
+invalid:
+    ++led_stats.invalid;
+    return 0;
+}
+
+/* At 32 kHz the RTC quantizes a frame by about 31 us. Compare with
+ * the previous in-range frame, tolerating two ticks plus rounding.
+ * Rebase after a step so a sustained rate change cannot cause a replay
+ * on every frame. Never let a gross outlier become the reference. */
+static unsigned pc_frame_drift(unsigned us)
+{
+    unsigned ref=led_stats.reference_us;
+    led_stats.reference_us=us;
+    if (!ref || (us<=ref+64u && ref<=us+64u)) return 0;
+    ++led_stats.drift;
     return 1;
 }
 
@@ -325,8 +400,20 @@ static int pc_present(pc_timing *mode,const pc_drawing *drawing)
         unsigned max_us=PC_MAX_NS*PC_SLOTS*MATRIX_COUNT/1000u;
         int outlier=elapsed<min_us-64u || elapsed>max_us+64u;
         if (outlier) ++led_stats.outliers;
-        unsigned spike=pc_pixel_delay(window.period,led_stats.last_us);
-        if (!outlier && !spike) return 0;
+        unsigned spike=pc_pixel_delay(&window,led_stats.last_us);
+        unsigned drift=!outlier && pc_frame_drift(led_stats.last_us);
+        /* Persistent fine-scale jitter can otherwise double every update.
+         * If even the correction has a spike, watch the next eight primary
+         * frames without acting on spikes alone. Keep both RTC guards. */
+        if (replay && spike) led_stats.holdoff=8;
+        if (!replay && led_stats.holdoff) {
+            --led_stats.holdoff;
+            if (spike && !outlier && !drift) {
+                ++led_stats.skipped;
+                return 0;
+            }
+        }
+        if (!outlier && !spike && !drift) return 0;
         /* At most one extra frame, with a new reset gap and timing check. */
         if (replay || attempt==4) return 0;
         replay=1;
@@ -360,11 +447,14 @@ static void pc_led_report(uint64_t now)
     if (!led_stats.next_log) led_stats.next_log=now+10000000u;
     if (now<led_stats.next_log) return;
     led_stats.next_log=now+60000000u;
-    BK_LOGI(PC_TAG,"CLOCK7.2.1 LED tx=%u reject=%u outlier=%u replay=%u slot_ns=%u frame_us=%u\r\n",
+    BK_LOGI(PC_TAG,"CLOCK7.3 LED tx=%u reject=%u outlier=%u replay=%u slot_ns=%u frame_us=%u\r\n",
             led_stats.tx,led_stats.rejected,led_stats.outliers,led_stats.replayed,
             led_stats.slot,led_stats.last_us);
-    BK_LOGI(PC_TAG,"CLOCK7.2.1 TIMING post=%u probe=%u spike=%u peak_ns=%u index=%u\r\n",
+    BK_LOGI(PC_TAG,"CLOCK7.3 TIMING post=%u probe=%u spike=%u peak_ns=%u index=%u\r\n",
             led_stats.post,led_stats.probed,led_stats.spikes,led_stats.peak_ns,led_stats.peak_pixel);
+    BK_LOGI(PC_TAG,"CLOCK7.3 TIMER period=%u dwt=%u unavailable=%u invalid=%u drift=%u skipped=%u\r\n",
+            led_stats.systick_period,led_stats.cycles,led_stats.unavailable,
+            led_stats.invalid,led_stats.drift,led_stats.skipped);
     led_stats.peak_ns=led_stats.peak_pixel=0;
 }
 
@@ -541,7 +631,7 @@ static int pc_display(pc_timing *mode, int *voted)
         unsigned was_paused=view.paused;
         int image_changed=pc_canvas_read(&view);
         if (view.animated && view.paused!=was_paused)
-            BK_LOGI(PC_TAG,"CLOCK7.2.1 ANIM paused=%u tx=%u\r\n",view.paused,led_stats.tx);
+            BK_LOGI(PC_TAG,"CLOCK7.3 ANIM paused=%u tx=%u\r\n",view.paused,led_stats.tx);
         if (revision!=view.revision) date_mode=rotation=0;
         int show_image=view.ceiling && status!=PC_SETUP;
         unsigned level=__atomic_load_n(&brightness,__ATOMIC_RELAXED);
@@ -600,12 +690,12 @@ static int pc_check_iram(void)
     for (unsigned i=0;i<sizeof(entries)/sizeof(entries[0]);i++) {
         uintptr_t address=entries[i] & ~(uintptr_t)1;
         if (address<start || address>=end) {
-            BK_LOGE(PC_TAG,"CLOCK7.2.1 IRAM mismatch entry=%u addr=0x%x range=0x%x..0x%x\r\n",
+            BK_LOGE(PC_TAG,"CLOCK7.3 IRAM mismatch entry=%u addr=0x%x range=0x%x..0x%x\r\n",
                     i,(unsigned)address,(unsigned)start,(unsigned)end);
             return -26;
         }
     }
-    BK_LOGI(PC_TAG,"CLOCK7.2.1 IRAM OK fast=0x%x\r\n",(unsigned)entries[0]);
+    BK_LOGI(PC_TAG,"CLOCK7.3 IRAM OK fast=0x%x\r\n",(unsigned)entries[0]);
     return 0;
 }
 #endif
@@ -613,7 +703,7 @@ static int pc_check_iram(void)
 static void pc_worker(void *arg)
 {
     (void)arg;
-    BK_LOGI(PC_TAG,"CLOCK7.2.1 START P25 continuous 32x8 GRB limit=%u budget=%u canvas_max=%u\r\n",
+    BK_LOGI(PC_TAG,"CLOCK7.3 START P25 continuous 32x8 GRB limit=%u budget=%u canvas_max=%u\r\n",
             MATRIX_MAX_LEVEL,MATRIX_BUDGET,PC_CANVAS_MAX_SUM);
     pc_timing mode={0};
     int voted=0;

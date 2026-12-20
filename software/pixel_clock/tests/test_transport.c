@@ -203,11 +203,68 @@ static void check_timing(pc_timing *mode)
     assert(led_stats.probed==probed+2 && led_stats.spikes==spikes+1);
     assert(led_stats.peak_pixel==99 && led_stats.peak_ns>=790 && led_stats.peak_ns<=820);
     assert(led_stats.outliers==late+3 && led_stats.replayed==replayed+3);
-    tick_period=32; /* 32 kHz / unavailable: no high-resolution conclusions */
+    tick_period=32; /* 32 kHz SysTick, reduced DWT without a counter */
+    test_ctrl=PC_NO_CYC;
     assert(!pc_present(mode,NULL) && frames==sent+7 && led_stats.probed==probed+2);
+    assert(led_stats.unavailable==1 && !test_trace && test_ctrl==PC_NO_CYC);
+    /* A 92 us stall evades the old broad frame limits, but the RTC can
+     * detect a shift of three ticks even without a cycle counter. */
+    unsigned drift=led_stats.drift;
+    extra_ns=92000;
+    stalls=1;
+    assert(!pc_present(mode,NULL) && frames==sent+9 && !stalls);
+    assert(led_stats.drift>drift && led_stats.outliers==late+3);
+    assert(!pc_present(mode,NULL) && frames==sent+10);
+    /* A cycle counter with a nonzero origin, including wrap in the first
+     * pixel. Preserve unrelated trace bits and never reset the count. */
+    test_ctrl=0x4000000;
+    test_trace=0x10000;
+    uint32_t original_trace=test_trace;
+    unsigned cycles=led_stats.cycles;
+    pc_window w;
+    rtos_delay_milliseconds(2);
+    cycle_offset=UINT32_MAX-5000-(uint32_t)(now*320/1000);
+    assert(!pc_stream(*mode,&w) && w.cycles && edge_ticks[1]<edge_ticks[0]);
+    ++led_stats.tx;
+    assert(!pc_pixel_delay(&w,(unsigned)(w.end-w.begin)));
+    assert(led_stats.cycles==cycles+1 && test_ctrl==0x4000000 && test_trace==original_trace);
+    test_trace|=PC_TRACE_EN;
+    test_ctrl|=PC_CYC_EN;
+    extra_ns=310;
+    stalls=1;
+    assert(!pc_present(mode,NULL) && frames==sent+13 && !stalls);
+    assert(led_stats.cycles==cycles+3 && led_stats.spikes==spikes+2);
+    assert(test_trace==(original_trace|PC_TRACE_EN) && test_ctrl==0x4000001);
+    stopped=1;
+    unsigned invalid=led_stats.invalid;
+    assert(!pc_present(mode,NULL) && frames==sent+14 && led_stats.invalid==invalid+1);
+    stopped=0;
+    assert(led_stats.tx==led_stats.probed+led_stats.unavailable+led_stats.invalid);
+    test_trace=test_ctrl=0;
     tick_period=320000;
     memset(edge_ticks,0,sizeof(edge_ticks));
-    assert(!pc_pixel_delay(tick_period,7656) && led_stats.probed==probed+2);
+    w=(pc_window){.period=tick_period};
+    assert(!pc_pixel_delay(&w,7656) && led_stats.invalid==invalid+2);
+    assert(led_stats.probed==probed+5);
+    assert(led_stats.tx==frames);
+
+    /* Continuous small spikes must not double every update. A gross
+     * timing violation is still retried during the holdoff. */
+    unsigned before=frames;
+    tick_period=32;
+    extra_ns=310;
+    stalls=2;
+    assert(!pc_present(mode,NULL) && frames==before+2 && led_stats.holdoff==8);
+    extra_ns=700000;
+    stalls=1;
+    assert(!pc_present(mode,NULL) && frames==before+4 && led_stats.holdoff==7);
+    extra_ns=310;
+    stalls=7;
+    for (unsigned i=0;i<7;i++) assert(!pc_present(mode,NULL));
+    assert(frames==before+11 && !led_stats.holdoff && led_stats.skipped==7);
+    stalls=1;
+    assert(!pc_present(mode,NULL) && frames==before+13);
+    assert(!test_trace && !test_ctrl);
     assert(led_stats.tx==frames);
 }
 
@@ -297,12 +354,14 @@ int main(void)
     assert(pc_present(&mode,NULL)==-11);
     slow=0;
     assert(!pc_release(&voted));
+    tick_period=32;
     exercise_vote=1;
     display_ticks=0;
     sample=1; /* already synchronised, now offline */
     unsigned before=frames;
     assert(pc_display(&mode,&voted)==-25 && !mask && pixels==4);
+    assert(!test_ctrl && !test_trace);
     assert(panel.brightness==50 && frames>=before+3 && !strcmp(pc_bad_stage,"send"));
     assert(!pc_release(&voted)&&!boost&&requests==releases);
-    puts("PASS: 80640 blink pairs, keys, settings, post-IRQ delay, 800 ns stall, bounded replay, animation boost and fault stop");
+    puts("PASS: 80640 blink pairs, keys, settings, post-IRQ delay, SysTick, DWT wrap, 310 ns stall, RTC fallback, bounded replay, animation boost and fault stop");
 }
