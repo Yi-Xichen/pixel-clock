@@ -4,17 +4,15 @@
 #include <driver/aon_rtc.h>
 #include <lwip/sockets.h>
 #include <lwip/inet.h>
-#include "canvas.h"
+#include "playback.h"
 #include "http_form.h"
 #include "../build/private/canvas_page.h"
 
 static beken_mutex_t guard;
 static beken_thread_t web_task;
 static uint32_t sta_address;
-static unsigned revision;
-static int active;
-static pc_drawing image;
-static char request[4096];
+static pc_player player;
+static char request[PC_MAX_FORM+2048];
 
 static uint32_t address_now(void)
 {
@@ -26,27 +24,22 @@ void pc_canvas_address(uint32_t address)
     __atomic_store_n(&sta_address,address,__ATOMIC_RELEASE);
 }
 
-static int publish(const pc_drawing *next)
+static int publish(const pc_clip *clip)
 {
     if (!guard || rtos_lock_mutex(&guard)!=BK_OK) return 0;
-    if (next) image=*next;
-    active=next!=NULL;
-    __atomic_add_fetch(&revision,1u,__ATOMIC_RELEASE);
+    pc_player_start(&player,clip,bk_aon_rtc_get_us());
     rtos_unlock_mutex(&guard);
     return 1;
 }
 
 void pc_canvas_clock(void) { publish(NULL); }
 
-int pc_canvas_read(unsigned *seen,int *drawing,pc_drawing *copy)
+int pc_canvas_read(unsigned *seen,unsigned *ceiling,pc_drawing *copy)
 {
-    if (*seen==__atomic_load_n(&revision,__ATOMIC_ACQUIRE)) return 0;
-    if (rtos_lock_mutex(&guard)!=BK_OK) return 0;
-    *drawing=active;
-    if (active) *copy=image;
-    *seen=__atomic_load_n(&revision,__ATOMIC_RELAXED);
+    if (!guard || rtos_lock_mutex(&guard)!=BK_OK) return 0;
+    int changed=pc_player_read(&player,bk_aon_rtc_get_us(),seen,ceiling,copy);
     rtos_unlock_mutex(&guard);
-    return 1;
+    return changed;
 }
 
 static int timeout_fd(int fd,int opt)
@@ -98,7 +91,7 @@ static void handle(int fd,uint32_t address,const char *ip)
             body=strstr(request,"\r\n\r\n");
             if (!body) continue;
             body+=4;
-            length=pc_http_form_headers(request,ip,"POST /draw HTTP/1.1",7+MATRIX_COUNT);
+            length=pc_http_form_headers(request,ip,"POST /draw HTTP/1.1",PC_MAX_FORM);
             if (length<0) break;
         }
         size_t received=(size_t)(request+used-body);
@@ -108,9 +101,9 @@ static void handle(int fd,uint32_t address,const char *ip)
             reply(fd,"200 OK",canvas_html);
             return;
         }
-        pc_drawing next;
+        pc_clip next;
         int clock=!strcmp(body,"mode=clock");
-        if (!clock && !pc_decode_drawing(body,received,&next)) break;
+        if (!clock && !pc_parse_clip(body,received,&next)) break;
         if (publish(clock ? NULL : &next)) reply(fd,"204 No Content","");
         else reply(fd,"503 Service Unavailable","");
         return;

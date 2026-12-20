@@ -7,7 +7,7 @@ static uint32_t sample;
 static unsigned cancels, canvas_exits;
 int pc_canvas_start(void){return 0;}
 void pc_canvas_clock(void){canvas_exits++;}
-int pc_canvas_read(unsigned *r,int *active,pc_drawing *copy){(void)r;(void)active;(void)copy;return 0;}
+int pc_canvas_read(unsigned *r,unsigned *active,pc_drawing *copy){(void)r;(void)active;(void)copy;return 0;}
 void pc_cancel_setup(void){cancels++;}
 int pc_network_start(void){return 0;}
 uint32_t pc_time_sample(void){return sample;}

@@ -343,15 +343,17 @@ static int pc_display(pc_timing *mode, int *voted)
     enum pc_status old_status=PC_JOINING;
     unsigned revision=0;
     pc_drawing image={0};
-    int drawing=0, retry=0;
+    unsigned ceiling=0;
+    int retry=0;
     while (1) {
         uint32_t sample=pc_time_sample();
         uint32_t now=pc_local_seconds(sample,bk_aon_rtc_get_us());
         enum pc_status status=pc_network_status();
-        int image_changed=pc_canvas_read(&revision,&drawing,&image);
-        int show_image=drawing && status!=PC_SETUP;
+        int image_changed=pc_canvas_read(&revision,&ceiling,&image);
+        int show_image=ceiling && status!=PC_SETUP;
         int font_changed=pc_poll_keys(status,now,show_image);
         unsigned level=__atomic_load_n(&brightness,__ATOMIC_RELAXED);
+        if (show_image && level>ceiling) level=ceiling;
         if (retry || image_changed || font_changed || (!show_image && previous!=now) ||
             status!=old_status || level!=panel.brightness) {
             panel.brightness=level;
@@ -384,7 +386,7 @@ static int pc_display(pc_timing *mode, int *voted)
 static void pc_worker(void *arg)
 {
     (void)arg;
-    BK_LOGI(PC_TAG,"CLOCK6.2 START P25 continuous 32x8 GRB limit=%u budget=%u canvas_max=%u\r\n",
+    BK_LOGI(PC_TAG,"CLOCK6.3 START P25 continuous 32x8 GRB limit=%u budget=%u canvas_max=%u\r\n",
             MATRIX_MAX_LEVEL,MATRIX_BUDGET,PC_CANVAS_MAX_SUM);
     pc_timing mode={0};
     int voted=0;

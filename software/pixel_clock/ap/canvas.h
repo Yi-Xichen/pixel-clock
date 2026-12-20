@@ -44,18 +44,17 @@ static inline unsigned pc_ink_level(unsigned full,unsigned minimum,unsigned perc
 /* Quantize once per ink so a static drawing has no spatial dithering.
  * Use the largest scale within the normal budget, falling back only to
  * the minimum visible palette if even that exceeds MATRIX_BUDGET. */
-static inline void pc_encode_drawing(const matrix_t *panel,const pc_drawing *drawing,
-                                    uint32_t out[MATRIX_COUNT])
+static inline unsigned pc_frame_palette(const pc_drawing *drawing,unsigned percent,
+                                        uint32_t palette[PC_INK_COUNT])
 {
     unsigned counts[PC_INK_COUNT]={0};
-    uint32_t palette[PC_INK_COUNT];
     for (unsigned i=0;i<MATRIX_COUNT;i++) {
         unsigned ink=drawing->ink[i];
-        if (ink>=PC_INK_COUNT) goto blank;
+        if (ink>=PC_INK_COUNT) return 0;
         counts[ink]++;
     }
 
-    unsigned percent=panel->brightness>100 ? 100 : panel->brightness;
+    if (percent>100) percent=100;
     for (;;) {
         unsigned sum=0;
         for (unsigned i=0;i<PC_INK_COUNT;i++) {
@@ -67,11 +66,18 @@ static inline void pc_encode_drawing(const matrix_t *panel,const pc_drawing *dra
             sum+=counts[i]*(r+g+b);
         }
         if (sum<=MATRIX_BUDGET || percent<=1) {
-            if (sum>PC_CANVAS_MAX_SUM) goto blank;
-            break;
+            if (sum>PC_CANVAS_MAX_SUM) return 0;
+            return percent;
         }
         percent--;
     }
+}
+
+static inline void pc_encode_drawing(const matrix_t *panel,const pc_drawing *drawing,
+                                    uint32_t out[MATRIX_COUNT])
+{
+    uint32_t palette[PC_INK_COUNT];
+    if (!pc_frame_palette(drawing,panel->brightness,palette)) goto blank;
 
     for (unsigned y=0;y<MATRIX_HEIGHT;y++) {
         for (unsigned x=0;x<MATRIX_WIDTH;x++) {
@@ -89,4 +95,4 @@ blank:
 int pc_canvas_start(void);
 void pc_canvas_address(uint32_t address);
 void pc_canvas_clock(void);
-int pc_canvas_read(unsigned *revision,int *drawing,pc_drawing *copy);
+int pc_canvas_read(unsigned *revision,unsigned *ceiling,pc_drawing *copy);
