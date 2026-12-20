@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>像素画板 · 桌面时钟</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#efece5;color:#23271f;font:16px/1.5 system-ui,sans-serif}main{max-width:800px;margin:0 auto;padding:clamp(22px,5vw,54px) clamp(14px,4vw,36px)}
+header{display:flex;align-items:baseline;justify-content:space-between;border-bottom:2px solid #323a30;padding-bottom:12px}h1{margin:0;font-size:clamp(26px,5vw,42px);letter-spacing:-.045em}header span{font:600 14px monospace}.board{margin:22px 0 8px;background:#202721;border-radius:9px;padding:clamp(6px,2vw,15px);box-shadow:0 3px 0 #babdb0}canvas{display:block;width:100%;aspect-ratio:4;touch-action:none;cursor:crosshair}p{margin:8px 0;color:#4e594d;font-size:14px}h2{font-size:15px;margin:22px 0 8px}.tools,.actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}button{font:inherit;cursor:pointer;background:#fffdf7;border:1px solid #aaa99f;border-radius:7px;padding:9px 13px;color:inherit}button[aria-pressed=true]{outline:2px solid #202721;outline-offset:2px}.ink{width:34px;height:34px;padding:0;border-radius:50%;border:2px solid #faf9f4}.actions{border-top:1px solid #c3c5b9;margin-top:22px;padding-top:16px}.primary{background:#194f3c;color:white;border-color:#194f3c;font-weight:650}.text{background:transparent;border-color:transparent;text-decoration:underline}button:disabled{opacity:.55}#notice{min-height:1.5em}button:focus-visible,canvas:focus-visible{outline:3px solid #296ed5;outline-offset:3px}
+</style>
+<main><header><h1>像素画板</h1><span>32 × 8</span></header>
+<div class="board"><canvas id="grid" width="768" height="192" tabindex="0" aria-label="像素画板。方向键移动，空格绘制。"></canvas></div>
+<p>点按或拖动绘制。左上角对应灯板第一颗灯。</p>
+<h2>画笔</h2><div class="tools" id="tools"><button id="erase" type="button">橡皮擦</button></div>
+<div class="actions"><button class="primary" id="send">显示到灯板</button><button id="clock">返回时钟</button><button class="text" id="clear">清空画布</button></div>
+<p id="notice" role="status">点击「显示到灯板」发送整幅画。</p></main>
+<script>
+'use strict';
+const el=id=>document.getElementById(id);
+const grid=el('grid'), ctx=grid.getContext('2d'), cells=new Uint8Array(256);
+const colors=['#353f37','#fa6056','#ff9b3a','#f4d44c','#69cf69','#47d2cd','#558af1','#ad7fe9','#f8f8e9'];
+const names=['橡皮擦','红','橙','黄','绿','青','蓝','紫','白'];
+let pen=1, pointer=null, last=null, cursor=[0,0], keyboard=false, edits=0;
+function choose(index){
+  pen=index;
+  el('tools').querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===index)));
+}
+el('erase').onclick=()=>choose(0);
+for(let i=1;i<colors.length;i++){
+  const b=document.createElement('button');
+  b.type='button'; b.className='ink'; b.style.backgroundColor=colors[i];
+  b.title=names[i]; b.setAttribute('aria-label',names[i]); b.onclick=()=>choose(i);
+  el('tools').appendChild(b);
+}
+choose(1);
+function render(){
+  ctx.clearRect(0,0,768,192);
+  cells.forEach((val,i)=>{ctx.fillStyle=colors[val];ctx.fillRect((i%32)*24+2,Math.floor(i/32)*24+2,20,20);});
+  if(keyboard){ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.strokeRect(cursor[0]*24+1,cursor[1]*24+1,22,22);}
+}
+function point(e){
+  const r=grid.getBoundingClientRect();
+  const x=Math.floor((e.clientX-r.left)*32/r.width), y=Math.floor((e.clientY-r.top)*8/r.height);
+  return x>=0 && x<32 && y>=0 && y<8 ? [x,y] : null;
+}
+function paint(to){
+  if(!to){last=null;return;}
+  const from=last||to, dx=to[0]-from[0],dy=to[1]-from[1],n=Math.max(Math.abs(dx),Math.abs(dy),1);
+  for(let i=0;i<=n;i++){
+    const x=Math.round(from[0]+dx*i/n),y=Math.round(from[1]+dy*i/n);
+    cells[y*32+x]=pen;
+  }
+  edits++; last=to; render(); el('notice').textContent='画布有待发送的修改。';
+}
+grid.onpointerdown=e=>{
+  if(pointer!==null || e.button!==0)return;
+  keyboard=false;pointer=e.pointerId;grid.setPointerCapture(pointer);last=null;paint(point(e));
+};
+grid.onpointermove=e=>{if(pointer===e.pointerId)paint(point(e));};
+grid.onpointerup=grid.onpointercancel=grid.onlostpointercapture=e=>{if(pointer===e.pointerId){last=null;pointer=null;}};
+grid.onkeydown=e=>{
+  const moves={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+  if(!(e.key in moves) && e.key!==' ')return;
+  e.preventDefault(); keyboard=true;
+  if(e.key===' '){last=null;paint(cursor);last=null;}
+  else{const [x,y]=moves[e.key];cursor=[Math.max(0,Math.min(31,cursor[0]+x)),Math.max(0,Math.min(7,cursor[1]+y))];render();}
+};
+grid.onblur=()=>{keyboard=false;render();};
+el('clear').onclick=()=>{cells.fill(0);edits++;render();el('notice').textContent='画布已清空，点击「显示到灯板」可熄灭像素。';};
+async function submit(clock){
+  const version=edits;
+  el('send').disabled=el('clock').disabled=true;
+  el('notice').textContent='正在发送…';
+  try{
+    const form=new URLSearchParams(clock?{mode:'clock'}:{pixels:cells.join('')});
+    const res=await fetch('/draw',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:form.toString()});
+    if(!res.ok)throw Error();
+    el('notice').textContent=clock?'已请求返回时钟。':(version===edits?'图案已发送。':'图案已发送，还有新的修改待发送。');
+  }catch{el('notice').textContent='发送失败，请确认手机和时钟连接同一网络后重试。';}
+  finally{el('send').disabled=el('clock').disabled=false;}
+}
+el('send').onclick=()=>submit(false);el('clock').onclick=()=>submit(true);render();
+</script></html>

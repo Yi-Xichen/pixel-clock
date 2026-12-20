@@ -49,54 +49,9 @@ static int parse_form(char *body, pc_wifi *out)
     return 1;
 }
 
-static int header_is(const char *name,const char *lower)
-{
-    while (*name && *lower) {
-        unsigned char c=*name++;
-        if (c>='A' && c<='Z') c+='a'-'A';
-        if (c!=*lower++) return 0;
-    }
-    return !*name && !*lower;
-}
-
-/* Consume a complete CRLF-terminated header block. Zero for GET,
- * positive body size for same-origin POST, negative for rejection. */
+#include "http_form.h"
 static int parse_headers(char *s)
 {
-    char *end=strstr(s,"\r\n");
-    if (!end) return -1;
-    *end=0;
-    int post=!strcmp(s,"POST /wifi HTTP/1.1");
-    if (!post && strcmp(s,"GET / HTTP/1.1")) return -1;
-    int host=0, origin=0, form=0, len=-1;
-    for (s=end+2; *s; s=end+2) {
-        end=strstr(s,"\r\n");
-        if (!end) return -1;
-        if (end==s) break;
-        *end=0;
-        char *v=strchr(s,':');
-        if (!v || v==s || *s==' ' || *s=='\t') return -1;
-        *v++=0;
-        while (*v==' ' || *v=='\t') v++;
-        if (header_is(s,"host")) {
-            if (host++ || (strcmp(v,PC_AP_IP) && strcmp(v,PC_AP_IP ":80"))) return -1;
-        } else if (header_is(s,"origin")) {
-            if (origin++ || (strcmp(v,"http://" PC_AP_IP) &&
-                              strcmp(v,"http://" PC_AP_IP ":80"))) return -1;
-        } else if (header_is(s,"content-type")) {
-            if (form++ || !header_is(v,"application/x-www-form-urlencoded")) return -1;
-        } else if (header_is(s,"content-length")) {
-            if (len!=-1 || !*v) return -1;
-            len=0;
-            while (*v) {
-                if (*v<'0' || *v>'9') return -1;
-                len=len*10+(*v++-'0');
-                if (len>384) return -1;
-            }
-        } else if (header_is(s,"transfer-encoding")) return -1;
-    }
-    if (!host) return -1;
-    if (!post) return len<=0 ? 0 : -1;
-    return origin && form && len>0 ? len : -1;
+    return pc_http_form_headers(s,PC_AP_IP,"POST /wifi HTTP/1.1",384);
 }
 #endif

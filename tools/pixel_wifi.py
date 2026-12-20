@@ -37,6 +37,10 @@ def configure():
         header += "\n".join(json.dumps(line, ensure_ascii=False)
                             for line in part.splitlines(keepends=True)) + ";\n"
     private_write(PRIVATE / "wifi_local.h", header.encode("utf-8"))
+    canvas = (APP / "ap/canvas.html").read_text("utf-8")
+    lines = (json.dumps(line, ensure_ascii=False) for line in canvas.splitlines(keepends=True))
+    canvas_header = "static const char canvas_html[] =\n" + "\n".join(lines) + ";\n"
+    private_write(PRIVATE / "canvas_page.h", canvas_header.encode("utf-8"))
 
 
 if __name__ == "__main__":

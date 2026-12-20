@@ -11,6 +11,8 @@
 #include "clock_app.h"
 #include <easyflash.h>
 #include "portal.h"
+#include "canvas.h"
+#include <lwip/inet.h>
 
 #define WIFI_ENV "pc_wifi_v1"
 #define TRIAL_TIMEOUT (40ULL*1000000u)
@@ -76,17 +78,18 @@ static int start_station(const pc_wifi *wifi)
     return rc;
 }
 
-static int has_address(const pc_wifi *expected)
+static uint32_t station_address(const pc_wifi *expected)
 {
     netif_ip4_config_t ip={0};
     if (bk_netif_get_ip4_config(NETIF_IF_STA,&ip)!=BK_OK ||
         !ip.ip[0] || !strcmp(ip.ip,"0.0.0.0")) return 0;
     /* Check the associated SSID before trusting an address after a switch. */
-    if (!expected) return 1;
+    uint32_t address=inet_addr(ip.ip);
+    if (!expected) return address;
     wifi_link_status_t link={0};
     return bk_wifi_sta_get_link_status(&link)==BK_OK &&
            (link.state==WIFI_LINKSTATE_STA_CONNECTED || link.state==WIFI_LINKSTATE_STA_GOT_IP) &&
-           !strncmp(link.ssid,expected->ssid,sizeof(expected->ssid));
+           !strncmp(link.ssid,expected->ssid,sizeof(expected->ssid)) ? address : 0;
 }
 
 static uint32_t query_server(const char *host)
@@ -177,7 +180,9 @@ static void network_worker(void *arg)
             BK_LOGI(NET_TAG,"CLOCK5.2 WIFI joining trial=%u\r\n",(unsigned)(mode==JOIN_TRIAL));
         }
         uint64_t now=bk_aon_rtc_get_us();
-        if (!has_address(online ? NULL : &active)) {
+        uint32_t address=station_address(online ? NULL : &active);
+        pc_canvas_address(address);
+        if (!address) {
             if (online) {
                 online=0;
                 join_since=now;

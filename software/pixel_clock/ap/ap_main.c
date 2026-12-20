@@ -12,7 +12,7 @@
 #include <modules/pm.h>
 #endif
 
-#include "matrix.h"
+#include "canvas.h"
 #include "clock_app.h"
 
 #define PC_TAG "matrix"
@@ -323,11 +323,14 @@ static int pc_pressed(pc_button *key, unsigned pin, int enabled)
     return 0;
 }
 
-static int pc_poll_keys(enum pc_status status, unsigned sec)
+static int pc_poll_keys(enum pc_status status, unsigned sec, int drawing)
 {
     static pc_button key1, key2;
-    if (pc_pressed(&key1,GPIO_22,status==PC_SETUP)) pc_cancel_setup();
-    if (!pc_pressed(&key2,GPIO_23,status!=PC_SETUP && sec!=PC_UNSYNCED)) return 0;
+    if (pc_pressed(&key1,GPIO_22,status==PC_SETUP || drawing)) {
+        if (status==PC_SETUP) pc_cancel_setup();
+        else pc_canvas_clock();
+    }
+    if (!pc_pressed(&key2,GPIO_23,!drawing && status!=PC_SETUP && sec!=PC_UNSYNCED)) return 0;
     current_font=(current_font==FONT_CLASSIC) ? FONT_WIDE : FONT_CLASSIC;
     BK_LOGI(PC_TAG,"CLOCK5.5 font=%s\r\n",current_font==FONT_CLASSIC ? "classic" : "wide");
     return 1;
@@ -337,15 +340,22 @@ static int pc_display(pc_timing *mode, int *voted)
 {
     uint32_t previous=PC_UNSYNCED+1u;
     enum pc_status old_status=PC_JOINING;
+    unsigned revision=0;
+    pc_drawing image={0};
+    int drawing=0, retry=0;
     while (1) {
         uint32_t sample=pc_time_sample();
         uint32_t now=pc_local_seconds(sample,bk_aon_rtc_get_us());
         enum pc_status status=pc_network_status();
-        int font_changed=pc_poll_keys(status,now);
+        int image_changed=pc_canvas_read(&revision,&drawing,&image);
+        int show_image=drawing && status!=PC_SETUP;
+        int font_changed=pc_poll_keys(status,now,show_image);
         unsigned level=__atomic_load_n(&brightness,__ATOMIC_RELAXED);
-        if (font_changed || previous!=now || status!=old_status || level!=panel.brightness) {
+        if (retry || image_changed || font_changed || (!show_image && previous!=now) ||
+            status!=old_status || level!=panel.brightness) {
             panel.brightness=level;
-            pc_render(now,status);
+            if (show_image) pc_render_drawing(&panel,&image);
+            else pc_render(now,status);
             int rc=pc_vote(voted);
             if (!rc) rc=pc_present(mode);
             int release=pc_release(voted);
@@ -354,7 +364,7 @@ static int pc_display(pc_timing *mode, int *voted)
             if (rc) {
                 /* Recalibrate before the next display attempt. */
                 BK_LOGW(PC_TAG,"CLOCK5.2 display retry rc=%d\r\n",rc);
-                previous=PC_UNSYNCED+1u;
+                retry=1;
                 mode->shift=NULL;
                 rtos_delay_milliseconds(1000);
                 continue;
@@ -363,6 +373,7 @@ static int pc_display(pc_timing *mode, int *voted)
                 BK_LOGI(PC_TAG,"CLOCK5.2 %02u:%02u retries=%u\r\n",
                         now/3600u,(now/60u)%60u,retries);
             }
+            retry=0;
             previous=now;
             old_status=status;
         }
@@ -373,7 +384,7 @@ static int pc_display(pc_timing *mode, int *voted)
 static void pc_worker(void *arg)
 {
     (void)arg;
-    BK_LOGI(PC_TAG,"CLOCK5.5 START P25 continuous 32x8 GRB limit=%u budget=%u\r\n",
+    BK_LOGI(PC_TAG,"CLOCK6 START P25 continuous 32x8 GRB limit=%u budget=%u\r\n",
             MATRIX_MAX_LEVEL,MATRIX_BUDGET);
     pc_timing mode={0};
     int voted=0;
@@ -394,7 +405,9 @@ static void pc_worker(void *arg)
 int main(void)
 {
     bk_init();
-    int rc=pc_network_start();
+    int rc=pc_canvas_start();
+    if (rc!=BK_OK) { BK_LOGE(PC_TAG,"CLOCK6 canvas thread failed %d\r\n",rc); }
+    rc=pc_network_start();
     if (rc!=BK_OK) { BK_LOGE(PC_TAG,"CLOCK5.2 network thread failed %d\r\n",rc); }
     rc=rtos_core0_create_thread(&pc_task,7,"matrix",pc_worker,4096,0);
     if (rc!=BK_OK) { BK_LOGE(PC_TAG,"CLOCK5.2 thread failed %d\r\n",rc);return 1; }
