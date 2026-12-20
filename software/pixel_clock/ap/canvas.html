@@ -53,10 +53,17 @@ canvas{display:block;width:100%;height:auto;aspect-ratio:4}
 #palette{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));justify-items:center;align-items:center;gap:3px;width:63%}
 .swatch,.ink{padding:0;border-radius:50%;border:3px solid var(--panel);width:30px;height:30px;flex-shrink:1;aspect-ratio:1}
 .swatch[aria-pressed=true],.ink[aria-pressed=true]{box-shadow:0 0 0 2px white}
-#blink{height:26px;width:46px;background:#414c5d;border:0;border-radius:24px;padding:4px;justify-content:flex-start}
-#blink::before{content:"";width:18px;height:18px;border-radius:50%;background:white}
-#blink[aria-checked=true]{background:var(--mint);justify-content:flex-end}
-#blink[aria-checked=true]::before{background:#10352d}
+[role=switch]{height:26px;width:46px;background:#414c5d;border:0;border-radius:24px;padding:4px;justify-content:flex-start}
+[role=switch]::before{content:"";width:18px;height:18px;border-radius:50%;background:white}
+[role=switch][aria-checked=true]{background:var(--mint);justify-content:flex-end}
+[role=switch][aria-checked=true]::before{background:#10352d}
+.daily{margin-bottom:16px}
+.hours{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;gap:16px;align-items:end;margin:16px 0 10px}
+.hours label{font-size:14px}
+.hours input{display:block;margin-top:6px;width:100%;min-width:0;height:44px;border-radius:9px;padding:0 12px;background:#0d131c;color:var(--text);border:1px solid #343f4d;font:16px ui-monospace,monospace}
+.hours input:focus{outline:2px solid var(--mint)}
+.hours button{height:44px}
+#planHint.warn{color:#ffba83}
 .info{display:grid;grid-template-columns:repeat(4,1fr);padding:18px 0}
 .info div{padding-left:var(--pad);border-left:1px solid var(--line)}
 .info div:first-child{border:0}
@@ -85,6 +92,8 @@ details p{margin:10px 0}
 @media(max-width:760px){
  main{padding:16px 13px 32px}header{flex-wrap:wrap;gap:16px;margin:0 0 14px}
  nav.tabs{position:static;order:3;transform:none;width:100%}nav.tabs button{flex:1}
+ .daily{margin-bottom:12px}.hours{gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .hours button{grid-column:1/-1}.hours input{padding:0 6px}
  .split{grid-template-columns:1fr;gap:12px;margin:12px 0}.card{border-radius:14px}
  .hero{padding:14px}.hero h2{font-size:15px}.brand{width:28px;height:28px}h1{font-size:19px}
  #deviceTime{font-size:13px}#liveMode,.hero small{font-size:12px}
@@ -163,6 +172,15 @@ details p{margin:10px 0}
    <div class="row field"><h3>冒号闪烁</h3><button id="blink" role="switch" aria-label="冒号闪烁" aria-checked="false"></button></div>
   </section>
  </div>
+ <section class="card daily" aria-label="每日定时">
+  <div class="row"><h2 data-icon="moon">每日定时 <small>北京时间</small></h2><button id="timer" role="switch" aria-checked="false" aria-label="开启每日定时"></button></div>
+  <div class="hours">
+   <label>熄屏时间<input id="offTime" type="time" step="60" required></label>
+   <label>唤醒时间 <small id="nextDay"></small><input id="wakeTime" type="time" step="60" required></label>
+   <button id="savePlan" class="primary" disabled>保存定时</button>
+  </div>
+  <p id="planHint" role="status">正在读取定时设置…</p>
+ </section>
  <section class="card info" aria-label="设备信息">
   <div><small data-icon="wifi">Wi-Fi 信号</small><b id="signal">—</b></div>
   <div><small data-icon="network">IP 地址</small><b id="ip">—</b></div>
@@ -497,6 +515,7 @@ const icons={
  screen:'M2 5h20v14H2zM6 10v.2m4-.2v.2m4-.2v.2m4-.2v.2M6 14v.2m4-.2v.2m4-.2v.2m4-.2v.2',
  power:'M12 2v10M6 5a9 9 0 1 0 12 0',
  layers:'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
+ moon:'M21 13A9 9 0 1 1 11 3a8 8 0 0 0 10 10Z',
  clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 6v6l4 2',
  date:'M3 5h18v16H3zM3 10h18M8 3v4m8-4v4M8 14h2m4 0h2m-8 3h2',
  image:'M3 4h18v16H3zM3 17l6-6 5 5 3-3 4 4M17 8a1 1 0 1 1-2 0 1 1 0 1 1 2 0',
@@ -547,6 +566,61 @@ function updateTime(){
  el('deviceTime').textContent=state.time===86400?'等待校时':day+'  '+time;
  el('up').textContent=duration(state.uptime+delta);
 }
+const offTime=el('offTime'),wakeTime=el('wakeTime'),planSwitch=el('timer'),savePlan=el('savePlan');
+const hhmm=m=>pad(Math.floor(m/60))+':'+pad(m%60);
+let planDirty=false,planError=false;
+function planText(){
+ return Number(planSwitch.getAttribute('aria-checked')==='true')+offTime.value.replace(':','')+wakeTime.value.replace(':','');
+}
+function savedPlan(s){
+ return String(s.timer)+hhmm(s.off).replace(':','')+hhmm(s.wake).replace(':','');
+}
+function updatePlan(){
+ const a=offTime.value,b=wakeTime.value;
+ const complete=/^\d\d:\d\d$/.test(a)&&/^\d\d:\d\d$/.test(b)&&offTime.validity.valid&&wakeTime.validity.valid;
+ const invalid=!complete||a===b;
+ const enabled=planSwitch.getAttribute('aria-checked')==='true';
+ const hint=el('planHint');
+ el('nextDay').textContent=complete&&a>b?'次日':'';
+ offTime.disabled=wakeTime.disabled=busy||!connected;
+ savePlan.disabled=busy||!connected||!planDirty||invalid;
+ hint.classList.toggle('warn',planError||invalid);
+ if(!state)return;
+ if(invalid)hint.textContent=complete?'熄屏和唤醒时间不能相同':'请填写完整的熄屏和唤醒时间';
+ else if(planError)hint.textContent='未确认保存，请检查连接后重试';
+ else if(planDirty)hint.textContent=enabled?'尚未保存，保存后按当前时间立即生效':'保存后关闭每日定时';
+ else if(!enabled)hint.textContent='定时已关闭。开启并保存后，每天自动熄屏和唤醒。';
+ else if(state.time===86400)hint.textContent='定时已保存，等待设备校时';
+ else {
+  const t=Math.floor(state.time/60),dark=state.off<state.wake?t>=state.off&&t<state.wake:t>=state.off||t<state.wake;
+  const next=dark?state.wake:state.off;
+  const manual=dark===!!state.power;
+  hint.textContent=(manual?(dark?'已手动唤醒':'已手动熄屏'):'定时已开启')+' · '+(next<=t?'明天 ':'今天 ')+hhmm(next)+(dark?' 唤醒':' 熄屏');
+ }
+}
+function readPlan(s){
+ if(planDirty&&planText()!==savedPlan(s))return;
+ planDirty=planError=false;
+ planSwitch.setAttribute('aria-checked',String(!!s.timer));
+ if(document.activeElement!==offTime)offTime.value=hhmm(s.off);
+ if(document.activeElement!==wakeTime)wakeTime.value=hhmm(s.wake);
+}
+function editPlan(){
+ planDirty=planText()!==savedPlan(state);
+ planError=false;
+ updatePlan();
+}
+planSwitch.onclick=()=>{
+ planSwitch.setAttribute('aria-checked',String(planSwitch.getAttribute('aria-checked')!=='true'));
+ editPlan();
+};
+offTime.oninput=wakeTime.oninput=offTime.onchange=wakeTime.onchange=editPlan;
+savePlan.onclick=async()=>{
+ if(savePlan.disabled)return;
+ await control('schedule='+planText());
+ planError=planDirty;
+ updatePlan();
+};
 function online(ok){
  connected=ok;lock(busy);
  el('connection').textContent=ok?'已连接':'连接中断';
@@ -556,7 +630,7 @@ function online(ok){
 }
 function showState(s){
  if(typeof s.rgb!=='string'||!/^[0-8]{768}$/.test(s.rgb))throw Error('frame');
- state=s;lastSync=performance.now();online(true);
+ state=s;lastSync=performance.now();readPlan(s);online(true);
  showFrame(s.rgb);updateTime();
  el('sync').textContent=s.synced?'已校时':s.time===86400?'':'离线走时';
  el('power').setAttribute('aria-pressed',String(!!s.power));
@@ -602,6 +676,7 @@ async function poll(){
 function lock(active){
  busy=active;
  document.querySelectorAll('#home button,#send,#clock').forEach(b=>b.disabled=busy||!connected);
+ updatePlan();
 }
 async function control(body){
  if(busy||!connected)return;

@@ -8,28 +8,37 @@ static uint64_t sample,us;
 static unsigned cancels,canvas_exits,setup_calls;
 static pc_player player;
 static pc_view view;
-static unsigned exercise_vote,initial_requests,initial_frames,paused_frames;
+static unsigned loop_index,exercise_vote,initial_requests,initial_frames,paused_frames;
 static void check_animation_vote(void)
 {
     us=now/1000u;
-    if (display_ticks==0) {
+    if (loop_index==0) {
         initial_requests=requests;
         initial_frames=frames;
         pc_canvas_preset(1,2);
-    } else if (display_ticks==32) {
+    } else if (loop_index==32) {
         assert(boost && requests==initial_requests+1 && frames>=initial_frames+3);
         paused_frames=frames;
         pc_canvas_pause();
-    } else if (display_ticks==33) {
+    } else if (loop_index==33) {
         assert(!boost);
-    } else if (display_ticks==40) {
+    } else if (loop_index==40) {
         assert(frames==paused_frames);
         pc_canvas_pause();
-    } else if (display_ticks==50) {
+    } else if (loop_index==50) {
         assert(boost && requests==initial_requests+2);
-    } else if (display_ticks==52) {
+    } else if (loop_index==51) {
+        /* The scheduled black frame is latched, even for an animation. */
+        assert(!boost && asleep && !panel.brightness);
+        for (unsigned i=0;i<MATRIX_COUNT;i++) assert(wire[i]==0);
+        paused_frames=frames;
+    } else if (loop_index==66) {
+        assert(!boost && asleep && frames==paused_frames);
+        sample=1+7*3600000u;
+    } else if (loop_index==68) {
+        assert(boost && !asleep && frames>paused_frames && panel.brightness);
         pc_canvas_clock();
-    } else if (display_ticks==53) {
+    } else if (loop_index==69) {
         assert(!boost);
     }
 }
@@ -38,7 +47,7 @@ void pc_canvas_clock(void){canvas_exits++;pc_player_start(&player,NULL,us);}
 void pc_canvas_preset(unsigned a,unsigned i){pc_load_preset(&player,a,i,us);}
 void pc_canvas_pause(void){pc_player_pause(&player,us);}
 int pc_canvas_read(pc_view *v){
-    if (exercise_vote) check_animation_vote();
+    if (exercise_vote) { check_animation_vote(); loop_index++; }
     v->animated=player.period_us!=0;
     v->preset=player.preset;
     v->paused=player.paused;
@@ -52,13 +61,91 @@ enum pc_status pc_network_status(void){return PC_JOINING;}
 
 static pc_state latest;
 static unsigned reports;
-pc_command pc_web_take(void){return (pc_command){0};}
+pc_command pc_web_take(void)
+{
+    if (exercise_vote && loop_index==49) sample=1+23*3600000u;
+    if (exercise_vote && loop_index==50) return pc_parse_command("schedule=123000700");
+    return (pc_command){0};
+}
 void pc_web_report(const pc_state *state,const uint32_t *frame,matrix_layout layout)
 {
     assert(!mask && layout==PC_LAYOUT);
     if (frame) {assert(frame==wire);reports++;}
     latest=*state;
 }
+static void test_schedule(void)
+{
+    const char *bad[]={"schedule=","schedule=12300070","schedule=1230007000",
+        "schedule=223000700","schedule=124000700","schedule=123600700",
+        "schedule=123002400","schedule=123000760","schedule=107000700",
+        "schedule=000000000","schedule=1230a0700","schedule=123000700&power=1"};
+    for (unsigned i=0;i<sizeof(bad)/sizeof(*bad);i++) assert(!pc_parse_command(bad[i]).field);
+    pc_load_plan();
+    pc_report_ui(&view,0);
+    assert(!latest.timer && latest.off==1380 && latest.wake==420 && !plan_writes);
+    pc_command night=pc_parse_command("schedule=123000700");
+    assert(night.field==PC_SCHEDULE);
+    fail_write=1;
+    pc_apply_command(night,&view,0);
+    assert(!daily.enabled && !plan_writes);
+    fail_write=0;
+    fail_read=1;
+    pc_apply_command(night,&view,0);
+    assert(!daily.enabled && plan_writes==1);
+    fail_read=0;
+    pc_apply_command(night,&view,0);
+    assert(daily.enabled && plan_writes==2);
+    daily.enabled=0;
+    pc_load_plan();
+    assert(daily.enabled && pc_wake_minute(daily)==420);
+    pc_run_plan(PC_UNSYNCED,PC_WAIT_NTP);
+    assert(!asleep && plan_phase==PLAN_IDLE);
+    pc_run_plan(23*3600,PC_SYNCED);
+    assert(asleep);
+    pc_run_plan(0,PC_OFFLINE);
+    assert(asleep);
+    pc_action(3,PC_KEY_HOLD,PC_OFFLINE,&view,1);
+    pc_apply_command(night,&view,2);
+    pc_run_plan(1,PC_OFFLINE);
+    assert(!asleep && plan_writes==2);
+    pc_run_plan(7*3600-1,PC_OFFLINE);
+    assert(!asleep);
+    pc_run_plan(7*3600,PC_OFFLINE);
+    assert(!asleep && plan_phase==PLAN_AWAKE);
+    pc_apply_command(pc_parse_command("power=0"),&view,3);
+    pc_run_plan(12*3600,PC_SYNCED);
+    assert(asleep);
+    pc_run_plan(23*3600,PC_SYNCED);
+    pc_run_plan(7*3600+1,PC_SYNCED);
+    assert(!asleep);
+    pc_run_plan(23*3600+1,PC_SETUP);
+    assert(!asleep);
+    pc_run_plan(23*3600+1,PC_SYNCED);
+    assert(asleep);
+    pc_apply_command(pc_parse_command("schedule=023000700"),&view,4);
+    assert(!asleep && !daily.enabled);
+    pc_run_plan(23*3600,PC_SYNCED);
+    assert(!asleep);
+    /* Check every minute against elapsed time since off, including a
+     * one-minute interval ending at midnight and a same-day nap. */
+    const char *plans[]={"schedule=123000700","schedule=112151330",
+                         "schedule=123590000","schedule=100002359"};
+    for (unsigned i=0;i<sizeof(plans)/sizeof(*plans);i++) {
+        pc_apply_command(pc_parse_command(plans[i]),&view,5);
+        pc_report_ui(&view,0);
+        assert(latest.timer);
+        unsigned span=(latest.wake+1440-latest.off)%1440;
+        for (unsigned t=0;t<2880;t++) {
+            pc_run_plan(pc_local_seconds(1,t*60000000ULL),PC_OFFLINE);
+            assert(asleep==((t+1440-latest.off)%1440<span));
+        }
+    }
+    plan_blob[2]=24;
+    pc_load_plan();
+    assert(!daily.enabled && pc_off_minute(daily)==1380 && !asleep);
+    puts("PASS: daily schedule, 11520 offline minutes, manual override, storage and recovery");
+}
+
 static void test_web(void)
 {
     memcpy(legacy,(unsigned char[]){1,1,6,2},4);
@@ -478,6 +565,7 @@ int main(void)
     assert(!pc_init());
     test_controls();
     test_web();
+    test_schedule();
     check_preview_1844();
     check_blink();
     pc_timing mode={0};
@@ -542,5 +630,5 @@ int main(void)
     assert(reports>0);
     assert(panel.brightness==50 && frames>=before+3 && !strcmp(pc_bad_stage,"send"));
     assert(!pc_release(&voted)&&!boost&&requests==releases);
-    puts("PASS: 18:44 web preview, 80640 colour and blink pairs, keys, settings, post-IRQ delay, SysTick, DWT wrap, 310 ns jitter, 17.9 us stalls, RTC fallback, bounded replay, animation boost and fault stop");
+    puts("PASS: 18:44 web preview, 80640 colour and blink pairs, keys, settings, post-IRQ delay, SysTick, DWT wrap, 310 ns jitter, 17.9 us stalls, RTC fallback, bounded replay, animation sleep/wake, boost and fault stop");
 }

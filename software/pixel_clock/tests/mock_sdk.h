@@ -96,10 +96,17 @@ static uint32_t pc_fast(uint32_t word,uint32_t hi,uint32_t lo,unsigned spin){
 
 #define EF_NO_ERR 0
 static unsigned char stored[6],legacy[4];
+static unsigned char plan_blob[6];
+static unsigned plan_writes,fail_read;
 static unsigned fail_write;
 static unsigned writes;
 static size_t ef_get_env_blob(const char *name,void *buf,size_t n,size_t *size)
 {
+    if (!strcmp(name,"pc_sleep_v1")) {
+        assert(!mask && n==sizeof(plan_blob));
+        memcpy(buf,plan_blob,n);
+        return *size=fail_read ? n-1 : n;
+    }
     if (!strcmp(name,"pc_ui_v1")) {
         assert(n==sizeof(legacy));
         memcpy(buf,legacy,n);
@@ -111,6 +118,13 @@ static size_t ef_get_env_blob(const char *name,void *buf,size_t n,size_t *size)
 }
 static int ef_set_env_blob(const char *name,const void *buf,size_t n)
 {
+    if (!strcmp(name,"pc_sleep_v1")) {
+        assert(!mask && n==sizeof(plan_blob));
+        if (fail_write) return -1;
+        memcpy(plan_blob,buf,n);
+        plan_writes++;
+        return EF_NO_ERR;
+    }
     assert(!mask && !strcmp(name,"pc_ui_v2") && n==sizeof(stored));
     if (fail_write) return -1;
     memcpy(stored,buf,n);

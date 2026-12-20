@@ -497,6 +497,57 @@ static pc_options saved_options;
 static uint64_t save_due;
 static unsigned date_mode,asleep,save_failed;
 
+#define PLAN_ENV "pc_sleep_v1"
+static pc_schedule daily;
+static enum { PLAN_IDLE, PLAN_AWAKE, PLAN_ASLEEP } plan_phase;
+
+static void pc_load_plan(void)
+{
+    pc_schedule stored_plan;
+    size_t n=0;
+    daily=(pc_schedule){1,0,23,0,7,0};
+    if (ef_get_env_blob(PLAN_ENV,&stored_plan,sizeof(stored_plan),&n)==sizeof(stored_plan) &&
+        n==sizeof(stored_plan) && pc_valid_plan(stored_plan)) daily=stored_plan;
+    plan_phase=PLAN_IDLE;
+}
+
+/* Acknowledge only the configuration read back from flash. Repeated HTTP
+ * requests do not reset a manual override or cause another flash write. */
+static void pc_store_plan(pc_schedule plan)
+{
+    if (!pc_valid_plan(plan) || !memcmp(&plan,&daily,sizeof(plan))) return;
+    pc_schedule check;
+    size_t n=0;
+    if (ef_set_env_blob(PLAN_ENV,&plan,sizeof(plan))!=EF_NO_ERR ||
+        ef_get_env_blob(PLAN_ENV,&check,sizeof(check),&n)!=sizeof(check) ||
+        n!=sizeof(check) || memcmp(&plan,&check,sizeof(plan))) {
+        BK_LOGW(PC_TAG,"CLOCK" PC_VERSION " schedule save failed\r\n");
+        return;
+    }
+    if (!plan.enabled && plan_phase==PLAN_ASLEEP) asleep=0;
+    daily=plan;
+    plan_phase=PLAN_IDLE;
+    BK_LOGI(PC_TAG,"CLOCK" PC_VERSION " schedule saved enabled=%u off=%02u:%02u wake=%02u:%02u\r\n",
+            daily.enabled,daily.off_h,daily.off_m,daily.wake_h,daily.wake_m);
+}
+
+/* now is already UTC+8. Act only when entering a new interval, so a
+ * manual KEY3 or web power change survives the next 20 ms display tick. */
+static void pc_run_plan(unsigned now,enum pc_status status)
+{
+    if (!daily.enabled || now==PC_UNSYNCED || status==PC_SETUP) {
+        plan_phase=PLAN_IDLE;
+        return;
+    }
+    unsigned m=now/60u, off=pc_off_minute(daily), wake=pc_wake_minute(daily);
+    unsigned dark=off<wake ? (m>=off && m<wake) : (m>=off || m<wake);
+    if (plan_phase==(dark ? PLAN_ASLEEP : PLAN_AWAKE)) return;
+    plan_phase=dark ? PLAN_ASLEEP : PLAN_AWAKE;
+    asleep=dark;
+    BK_LOGI(PC_TAG,"CLOCK" PC_VERSION " schedule %s %02u:%02u\r\n",
+            dark ? "off" : "wake",m/60u,m%60u);
+}
+
 void pc_set_brightness(unsigned percent)
 {
     __atomic_store_n(&brightness,percent>100u ? 100u : percent,__ATOMIC_RELAXED);
@@ -675,6 +726,7 @@ static int pc_apply_command(pc_command cmd,const pc_view *view,uint64_t rtc)
         options.level=cmd.value;
         pc_set_brightness(25u*(options.level+1u));
         break;
+    case PC_SCHEDULE: pc_store_plan(cmd.plan); return 0;
     case PC_POWER: asleep=!cmd.value; return 1;
     case PC_MODE:
         if (cmd.value==PC_CLOCK || cmd.value==PC_DATE) pc_canvas_clock();
@@ -695,6 +747,7 @@ static int pc_apply_command(pc_command cmd,const pc_view *view,uint64_t rtc)
 static void pc_report_ui(const pc_view *view,int sent)
 {
     pc_state state={
+        .timer=daily.enabled,.off=pc_off_minute(daily),.wake=pc_wake_minute(daily),
         .font=options.font,.tint=options.tint,.level=options.level,
         .h12=options.h12,.blink=options.blink,.power=!asleep,
         .mode=view->ceiling ? (view->animated ? PC_MOTION : PC_STILL) :
@@ -718,9 +771,11 @@ static int pc_display(pc_timing *mode, int *voted)
         unsigned now=pc_local_seconds(sample,rtc);
         enum pc_status status=pc_network_status();
         unsigned revision=view.revision;
+        pc_run_plan(now,status);
         int key_changed=pc_poll_keys(status,&view,rtc);
         pc_command command=pc_web_take();
         if (status!=PC_SETUP) key_changed|=pc_apply_command(command,&view,rtc);
+        if (command.field==PC_SCHEDULE) pc_run_plan(now,status);
         pc_save_options(rtc);
         unsigned was_paused=view.paused;
         int image_changed=pc_canvas_read(&view);
@@ -827,6 +882,7 @@ int main(void)
 {
     bk_init();
     pc_load_options();
+    pc_load_plan();
     int rc=pc_canvas_start();
     if (rc!=BK_OK) { BK_LOGE(PC_TAG,"CLOCK6 canvas thread failed %d\r\n",rc); }
     rc=pc_network_start();
