@@ -8,7 +8,7 @@ static uint64_t sample,us;
 static unsigned cancels,canvas_exits,setup_calls;
 static pc_player player;
 static pc_view view;
-static unsigned exercise_vote,initial_requests,initial_frames;
+static unsigned exercise_vote,initial_requests,initial_frames,paused_frames;
 static void check_animation_vote(void)
 {
     us=now/1000u;
@@ -18,10 +18,12 @@ static void check_animation_vote(void)
         pc_canvas_preset(1,2);
     } else if (display_ticks==32) {
         assert(boost && requests==initial_requests+1 && frames>=initial_frames+3);
+        paused_frames=frames;
         pc_canvas_pause();
     } else if (display_ticks==33) {
         assert(!boost);
     } else if (display_ticks==40) {
+        assert(frames==paused_frames);
         pc_canvas_pause();
     } else if (display_ticks==50) {
         assert(boost && requests==initial_requests+2);
@@ -190,6 +192,22 @@ static void check_timing(pc_timing *mode)
     stalls=2;
     assert(!pc_present(mode,NULL) && frames==sent+4 && !mask && !stalls);
     assert(led_stats.replayed==replayed+2 && led_stats.outliers==late+3);
+    /* 800 ns can corrupt a single symbol without changing the whole
+     * frame's elapsed time by even one coarse RTC tick. */
+    tick_period=320000;
+    extra_ns=800;
+    stalls=1;
+    unsigned probed=led_stats.probed,spikes=led_stats.spikes;
+    led_stats.peak_ns=0;
+    assert(!pc_present(mode,NULL) && frames==sent+6 && !stalls);
+    assert(led_stats.probed==probed+2 && led_stats.spikes==spikes+1);
+    assert(led_stats.peak_pixel==99 && led_stats.peak_ns>=790 && led_stats.peak_ns<=820);
+    assert(led_stats.outliers==late+3 && led_stats.replayed==replayed+3);
+    tick_period=32; /* 32 kHz / unavailable: no high-resolution conclusions */
+    assert(!pc_present(mode,NULL) && frames==sent+7 && led_stats.probed==probed+2);
+    tick_period=320000;
+    memset(edge_ticks,0,sizeof(edge_ticks));
+    assert(!pc_pixel_delay(tick_period,7656) && led_stats.probed==probed+2);
     assert(led_stats.tx==frames);
 }
 
@@ -251,6 +269,8 @@ int main(void)
     pending_irq=1;
     assert(!pc_present(&mode,NULL) && frames==1 && !retries && !mask);
     assert(!pending_irq && delivered_irq==1);
+    assert(led_stats.post==1 && !led_stats.outliers && !led_stats.replayed);
+    assert(led_stats.probed==1 && !led_stats.spikes && led_stats.last_us<7800);
     uint32_t clock_frame[MATRIX_COUNT];
     memcpy(clock_frame,wire,sizeof(wire));
     pc_drawing white;
@@ -284,5 +304,5 @@ int main(void)
     assert(pc_display(&mode,&voted)==-25 && !mask && pixels==4);
     assert(panel.brightness==50 && frames>=before+3 && !strcmp(pc_bad_stage,"send"));
     assert(!pc_release(&voted)&&!boost&&requests==releases);
-    puts("PASS: 80640 blink pairs, keys, settings, timing jitter, bounded replay, animation boost and fault stop");
+    puts("PASS: 80640 blink pairs, keys, settings, post-IRQ delay, 800 ns stall, bounded replay, animation boost and fault stop");
 }

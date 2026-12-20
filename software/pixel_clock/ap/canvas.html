@@ -5,6 +5,8 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#efece5;color:#23271f;font:16px/1.5 system-ui,sans-serif}main{max-width:800px;margin:0 auto;padding:clamp(22px,5vw,54px) clamp(14px,4vw,36px)}
 header{display:flex;align-items:baseline;justify-content:space-between;border-bottom:2px solid #323a30;padding-bottom:12px}h1{margin:0;font-size:clamp(26px,5vw,42px);letter-spacing:-.045em}header span{font:600 14px monospace}.board{margin:22px 0 8px;background:#202721;border-radius:9px;padding:clamp(6px,2vw,15px);box-shadow:0 3px 0 #babdb0}canvas{display:block;width:100%;aspect-ratio:4}#grid{touch-action:none;cursor:crosshair}p{margin:8px 0;color:#4e594d;font-size:14px}h2{font-size:15px;margin:22px 0 8px}.tools,.actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}button{font:inherit;cursor:pointer;background:#fffdf7;border:1px solid #aaa99f;border-radius:7px;padding:9px 13px;color:inherit}button[aria-pressed=true]{outline:2px solid #202721;outline-offset:2px}.ink{width:34px;height:34px;padding:0;border-radius:50%;border:2px solid #faf9f4}.actions{border-top:1px solid #c3c5b9;margin-top:22px;padding-top:16px}.primary{background:#194f3c;color:white;border-color:#194f3c;font-weight:650}.text{background:transparent;border-color:transparent;text-decoration:underline}button:disabled{opacity:.55}#notice{min-height:1.5em}button:focus-visible,canvas:focus-visible{outline:3px solid #296ed5;outline-offset:3px}
+details{margin-top:22px}
+summary{cursor:pointer;font-size:15px;font-weight:600}
 section{margin-top:18px;border-top:1px solid #c3c5b9}
 .section-title{display:flex;align-items:center;justify-content:space-between;margin:8px 0}
 .section-title h2{margin:0}
@@ -50,7 +52,12 @@ section{margin-top:18px;border-top:1px solid #c3c5b9}
   <div class="section-title"><div class="tabs"><button id="motionTab" aria-pressed="true">动态预设</button><button id="stillTab" aria-pressed="false">静态预设</button></div><button id="restore" class="text" disabled>恢复草稿</button></div>
   <div id="motions" class="gallery"></div>
   <div id="presets" class="gallery" hidden></div>
-</section></main>
+</section>
+<details>
+  <summary>显示诊断</summary>
+  <p>四角亮绿灯，其余 252 颗应保持熄灭。载入后点「显示到灯板」，观察两分钟。长按 KEY2 三秒暂停刷新，再观察两分钟。双击 KEY1 返回时钟。</p>
+  <button id="probe" type="button" aria-pressed="false">载入四角测试</button>
+</details></main>
 <script>
 'use strict';
 const el=id=>document.getElementById(id);
@@ -278,6 +285,17 @@ function replaceDrawing(data,button,message,animation=null){
   el('restore').disabled=!draft;
   el('notice').textContent=message;
 }
+function saveDraft(){
+  if(!selected && (cells.some(Boolean) || !draft))draft=cells.slice();
+}
+el('probe').onclick=()=>{
+  saveDraft();
+  const corners=new Uint8Array(256);
+  for(const i of [0,31,224,255])corners[i]=4;
+  el('speed').value='3';
+  replaceDrawing(corners,el('probe'),'四角测试已载入，点「显示到灯板」开始连续刷新。',Array(16).fill(corners));
+  el('tip').textContent='测试画面保持不变。长按灯板 KEY2 三秒可暂停或继续刷新。';
+};
 function addPreset(name,data,animation){
   const button=document.createElement('button'), preview=document.createElement('canvas');
   button.type='button';
@@ -289,7 +307,7 @@ function addPreset(name,data,animation){
   draw(preview.getContext('2d'),data,8,0.5);
   button.append(preview,name);
   button.onclick=()=>{
-    if(!selected && (cells.some(Boolean) || !draft))draft=cells.slice();
+    saveDraft();
     const message=animation?'正在预览「'+name+'」，点「显示到灯板」循环播放。':'已载入「'+name+'」，可继续绘制或显示到灯板。';
     replaceDrawing(data,button,message,animation);
   };

@@ -55,5 +55,25 @@ int main(void)
     pc_player_start(&player,NULL,start+100*tick);
     assert(pc_player_read(&player,start+100*tick,&seen,&level,&frame) && !level);
     assert(!pc_player_read(&player,start+101*tick,&seen,&level,&frame));
-    puts("PASS: clip validation, three rates, RTC wrap, late frames, static and clock exit");
+    /* The diagnostic clip keeps the same four corners on every frame. */
+    start+=102*tick;
+    memcpy(body,"loop=3",6);
+    memset(body+6,'0',PC_MAX_FORM-6);
+    for (unsigned i=0;i<PC_LOOP_FRAMES;i++) {
+        char *f=body+6+i*MATRIX_COUNT;
+        f[0]=f[31]=f[224]=f[255]='4';
+    }
+    assert(pc_parse_clip(body,PC_MAX_FORM,&clip) && clip.period_us==125000);
+    pc_player_start(&player,&clip,start);
+    for (unsigned i=0;i<32;i++) {
+        assert(pc_player_read(&player,start+i*tick,&seen,&level,&frame));
+        for (unsigned j=0;j<MATRIX_COUNT;j++)
+            assert(frame.ink[j]==((j==0 || j==31 || j==224 || j==255) ? 4 : 0));
+    }
+    pc_player_pause(&player,start+31*tick);
+    for (unsigned i=32;i<64;i++)
+        assert(!pc_player_read(&player,start+i*tick,&seen,&level,&frame));
+    pc_player_pause(&player,start+64*tick);
+    assert(pc_player_read(&player,start+65*tick,&seen,&level,&frame));
+    puts("PASS: clip validation, three rates, RTC wrap, late frames, static, clock exit and corner pause/resume");
 }
