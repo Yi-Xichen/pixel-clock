@@ -58,37 +58,58 @@ static inline void set_pixel(matrix_t *m, unsigned x, unsigned y, unsigned r, un
     matrix_set_led(m,matrix_index(m->layout,x,y),r,g,b);
 }
 
-/* Carry fractions along each channel to avoid rounding a dense image
- * entirely to black. Each channel total rounds down, preserving the cap. */
-static inline uint32_t matrix_scale(unsigned v, unsigned num, unsigned den, unsigned *carry)
+/* Every occurrence of a source colour must map to the same GRB word.
+ * Quantize channels independently of neighbouring pixels. Keep weak
+ * channels visible and preserve orange / blue-cyan at the lowest step. */
+static inline unsigned matrix_component(unsigned v,unsigned percent)
 {
-    unsigned scaled=matrix_limit(v)*num+*carry;
-    *carry=scaled%den;
-    return scaled/den;
+    if (!v || !percent) return 0;
+    unsigned level=(matrix_limit(v)*percent+50u)/100u;
+    return level ? level : 1u;
 }
 
-/* The sender shifts left, starting at bit 31. Use the smaller of the
- * brightness scale and the whole-frame budget scale. Round down. */
+static inline uint32_t matrix_colour(pixel_rgb p,unsigned percent)
+{
+    unsigned r=matrix_component(p.r,percent);
+    unsigned g=matrix_component(p.g,percent);
+    unsigned b=matrix_component(p.b,percent);
+    if (g==1u && r==1u && p.r>=2u*p.g) r=2u;
+    if (g==1u && b==1u && p.b>=2u*p.g) b=2u;
+    return (g<<24)|(r<<16)|(b<<8);
+}
+
+static inline unsigned matrix_cost(uint32_t w)
+{
+    return (w>>24)+((w>>16)&255u)+((w>>8)&255u);
+}
+
 static inline void matrix_encode(const matrix_t *m, uint32_t out[MATRIX_COUNT])
 {
-    unsigned total=0;
-    for (unsigned i=0; i<MATRIX_COUNT; ++i) {
-        pixel_rgb p=m->pixels[i];
-        total+=matrix_limit(p.r)+matrix_limit(p.g)+matrix_limit(p.b);
+    unsigned percent=m->brightness>100u ? 100u : m->brightness;
+    unsigned total;
+    /* Try the requested level, then the lower KEY3 steps. Always
+     * include the colon in this decision, even on its dark phase. */
+    for (;;) {
+        total=0;
+        for (unsigned i=0;i<MATRIX_COUNT;i++) {
+            out[i]=matrix_colour(m->pixels[i],percent);
+            total+=matrix_cost(out[i]);
+        }
+        if (total<=MATRIX_BUDGET || percent<=1u) break;
+        percent=percent>25u ? ((percent-1u)/25u)*25u : 1u;
     }
-    unsigned num=m->brightness > 100 ? 100 : m->brightness;
-    unsigned den=100;
-    if (total*num > MATRIX_BUDGET*den) {
-        num=MATRIX_BUDGET;
-        den=total;
-    }
-    unsigned gr=0, rr=0, br=0;
-    for (unsigned i=0; i<MATRIX_COUNT; ++i) {
-        pixel_rgb p=m->pixels[i];
-        uint32_t g=matrix_scale(p.g,num,den,&gr);
-        uint32_t r=matrix_scale(p.r,num,den,&rr);
-        uint32_t b=matrix_scale(p.b,num,den,&br);
-        out[i]=(g<<24)|(r<<16)|(b<<8);
+    /* Only synthetic/dense input exceeds the budget at minimum level.
+     * Drop complete pixels there, never individual colour channels.
+     * Clock, date, setup and network indicators fit without this path.
+     * The web drawing palette has its own encoder. */
+    if (total>MATRIX_BUDGET) {
+        unsigned credit=0;
+        for (unsigned i=0;i<MATRIX_COUNT;i++) {
+            unsigned cost=matrix_cost(out[i]);
+            credit+=cost*MATRIX_BUDGET;
+            if (credit>=cost*total) credit-=cost*total;
+            else out[i]=0;
+        }
     }
     /* Blank only after quantization. Omitting the dots before scaling would
      * change the budget and channel carries of unrelated digit pixels. */

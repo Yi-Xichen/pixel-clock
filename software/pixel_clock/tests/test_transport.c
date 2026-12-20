@@ -381,6 +381,59 @@ static void check_long_stalls(pc_timing *mode)
     assert(led_stats.tx==frames);
 }
 
+/* Same source ink must give identical RGB values on both the LED bus
+ * and the web preview. Include the separator and the network marker in
+ * the load, but do not compare them against the digits. */
+static void check_colours(const uint32_t *encoded,unsigned tint)
+{
+    unsigned sum=0;
+    uint32_t digit=0,separator=0;
+    for (unsigned i=0;i<MATRIX_COUNT;i++) {
+        pixel_rgb p=panel.pixels[i];
+        uint32_t w=encoded[i];
+        unsigned g=w>>24,r=(w>>16)&255u,b=(w>>8)&255u;
+        sum+=r+g+b;
+        assert(r<=MATRIX_MAX_LEVEL && g<=MATRIX_MAX_LEVEL && b<=MATRIX_MAX_LEVEL);
+        assert(!!r==!!p.r && !!g==!!p.g && !!b==!!p.b);
+        if (p.r==4 && p.g==1 && !p.b) {
+            if (!separator) separator=w;
+            assert(w==separator && r>g && g>0);
+        }
+        if (p.r==tints[tint].r && p.g==tints[tint].g && p.b==tints[tint].b) {
+            if (!digit) digit=w;
+            assert(w==digit);
+            if (tint==6) assert(r==g && g==b && b>0);
+        }
+    }
+    assert(digit && separator && sum<=MATRIX_BUDGET);
+}
+
+static void check_preview_1844(void)
+{
+    char rgb[MATRIX_COUNT*3+1];
+    panel.brightness=100;
+    options.font=FONT_CLASSIC;
+    for (unsigned tint=5;tint<=6;tint++) {
+        options.tint=tint;
+        pc_render(18*3600+44*60+44,PC_SYNCED,0);
+        matrix_encode(&panel,wire);
+        pc_preview(rgb,wire,panel.layout);
+        unsigned dots=0,lit=0;
+        for (unsigned i=0;i<MATRIX_COUNT;i++) {
+            unsigned x=i%32u,y=i/32u;
+            const char *code=rgb+3*i;
+            if ((x==15 || x==16) && (y==2 || y==4)) {
+                assert(!memcmp(code,tint==5 ? "310" : "210",3));
+                dots++;
+            } else if (memcmp(code,"000",3)) {
+                assert(!memcmp(code,tint==5 ? "203" : "222",3));
+                lit++;
+            }
+        }
+        assert(dots==4 && lit==55);
+    }
+}
+
 static void check_blink(void)
 {
     uint32_t even[MATRIX_COUNT],odd[MATRIX_COUNT];
@@ -390,9 +443,18 @@ static void check_blink(void)
             options.tint=tint;
             for (unsigned level=25;level<=100;level+=25) {
                 panel.brightness=level;
+                date_mode=1;
+                pc_render(0,PC_JOINING,1231);
+                matrix_encode(&panel,even);
+                check_colours(even,tint);
+                date_mode=0;
+                pc_render(18*3600+48*60,PC_WAIT_NTP,0);
+                matrix_encode(&panel,even);
+                check_colours(even,tint);
                 for (unsigned minute=0;minute<1440;minute++) {
                     pc_render(minute*60,PC_SYNCED,0);
                     matrix_encode(&panel,even);
+                    check_colours(even,tint);
                     pc_render(minute*60+1,PC_SYNCED,0);
                     matrix_encode(&panel,odd);
                     for (unsigned i=0;i<MATRIX_COUNT;i++) {
@@ -416,6 +478,7 @@ int main(void)
     assert(!pc_init());
     test_controls();
     test_web();
+    check_preview_1844();
     check_blink();
     pc_timing mode={0};
     int voted=0;
@@ -479,5 +542,5 @@ int main(void)
     assert(reports>0);
     assert(panel.brightness==50 && frames>=before+3 && !strcmp(pc_bad_stage,"send"));
     assert(!pc_release(&voted)&&!boost&&requests==releases);
-    puts("PASS: 80640 blink pairs, keys, settings, post-IRQ delay, SysTick, DWT wrap, 310 ns jitter, 17.9 us stalls, RTC fallback, bounded replay, animation boost and fault stop");
+    puts("PASS: 18:44 web preview, 80640 colour and blink pairs, keys, settings, post-IRQ delay, SysTick, DWT wrap, 310 ns jitter, 17.9 us stalls, RTC fallback, bounded replay, animation boost and fault stop");
 }

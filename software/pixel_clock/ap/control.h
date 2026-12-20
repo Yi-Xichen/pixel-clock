@@ -1,7 +1,7 @@
 #pragma once
 #include "canvas.h"
 
-#define PC_VERSION "8.0"
+#define PC_VERSION "8.0.1"
 enum pc_field {
     PC_NONE, PC_FONT, PC_TINT, PC_LEVEL, PC_H12, PC_BLINK, PC_POWER,
     PC_MODE, PC_PAUSE, PC_NEXT

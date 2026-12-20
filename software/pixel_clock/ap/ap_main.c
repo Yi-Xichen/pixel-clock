@@ -471,15 +471,15 @@ static void pc_led_report(uint64_t now)
     if (!led_stats.next_log) led_stats.next_log=now+10000000u;
     if (now<led_stats.next_log) return;
     led_stats.next_log=now+60000000u;
-    BK_LOGI(PC_TAG,"CLOCK8.0 LED tx=%u reject=%u outlier=%u replay=%u slot_ns=%u frame_us=%u\r\n",
+    BK_LOGI(PC_TAG,"CLOCK" PC_VERSION " LED tx=%u reject=%u outlier=%u replay=%u slot_ns=%u frame_us=%u\r\n",
             led_stats.tx,led_stats.rejected,led_stats.outliers,led_stats.replayed,
             led_stats.slot,led_stats.last_us);
-    BK_LOGI(PC_TAG,"CLOCK8.0 TIMING post=%u probe=%u spike=%u peak_ns=%u index=%u\r\n",
+    BK_LOGI(PC_TAG,"CLOCK" PC_VERSION " TIMING post=%u probe=%u spike=%u peak_ns=%u index=%u\r\n",
             led_stats.post,led_stats.probed,led_stats.spikes,led_stats.peak_ns,led_stats.peak_pixel);
-    BK_LOGI(PC_TAG,"CLOCK8.0 TIMER period=%u dwt=%u unavailable=%u invalid=%u drift=%u skipped=%u\r\n",
+    BK_LOGI(PC_TAG,"CLOCK" PC_VERSION " TIMER period=%u dwt=%u unavailable=%u invalid=%u drift=%u skipped=%u\r\n",
             led_stats.systick_period,led_stats.cycles,led_stats.unavailable,
             led_stats.invalid,led_stats.drift,led_stats.skipped);
-    BK_LOGI(PC_TAG,"CLOCK8.0 RECOVERY long=%u replay_long=%u second=%u tail_long=%u\r\n",
+    BK_LOGI(PC_TAG,"CLOCK" PC_VERSION " RECOVERY long=%u replay_long=%u second=%u tail_long=%u\r\n",
             led_stats.long_frames,led_stats.long_replays,led_stats.second_replays,led_stats.tail_long);
     led_stats.peak_ns=led_stats.peak_pixel=0;
 }
@@ -546,10 +546,10 @@ static void pc_save_options(uint64_t now)
         n==sizeof(check) && !memcmp(&options,&check,sizeof(options))) {
         saved_options=options;
         save_failed=0;
-        BK_LOGI(PC_TAG,"CLOCK8.0 settings saved\r\n");
+        BK_LOGI(PC_TAG,"CLOCK" PC_VERSION " settings saved\r\n");
     } else {
         save_failed=1;
-        BK_LOGW(PC_TAG,"CLOCK8.0 settings save failed\r\n");
+        BK_LOGW(PC_TAG,"CLOCK" PC_VERSION " settings save failed\r\n");
     }
 }
 
@@ -725,7 +725,7 @@ static int pc_display(pc_timing *mode, int *voted)
         unsigned was_paused=view.paused;
         int image_changed=pc_canvas_read(&view);
         if (view.animated && view.paused!=was_paused)
-            BK_LOGI(PC_TAG,"CLOCK8.0 ANIM paused=%u tx=%u\r\n",view.paused,led_stats.tx);
+            BK_LOGI(PC_TAG,"CLOCK" PC_VERSION " ANIM paused=%u tx=%u\r\n",view.paused,led_stats.tx);
         if (revision!=view.revision) date_mode=rotation=0;
         if (command.field==PC_MODE && status!=PC_SETUP) date_mode=command.value==PC_DATE;
         int show_image=view.ceiling && status!=PC_SETUP;
@@ -789,12 +789,12 @@ static int pc_check_iram(void)
     for (unsigned i=0;i<sizeof(entries)/sizeof(entries[0]);i++) {
         uintptr_t address=entries[i] & ~(uintptr_t)1;
         if (address<start || address>=end) {
-            BK_LOGE(PC_TAG,"CLOCK8.0 IRAM mismatch entry=%u addr=0x%x range=0x%x..0x%x\r\n",
+            BK_LOGE(PC_TAG,"CLOCK" PC_VERSION " IRAM mismatch entry=%u addr=0x%x range=0x%x..0x%x\r\n",
                     i,(unsigned)address,(unsigned)start,(unsigned)end);
             return -26;
         }
     }
-    BK_LOGI(PC_TAG,"CLOCK8.0 IRAM OK fast=0x%x\r\n",(unsigned)entries[0]);
+    BK_LOGI(PC_TAG,"CLOCK" PC_VERSION " IRAM OK fast=0x%x\r\n",(unsigned)entries[0]);
     return 0;
 }
 #endif
@@ -802,7 +802,7 @@ static int pc_check_iram(void)
 static void pc_worker(void *arg)
 {
     (void)arg;
-    BK_LOGI(PC_TAG,"CLOCK8.0 START P25 continuous 32x8 GRB limit=%u budget=%u canvas_max=%u\r\n",
+    BK_LOGI(PC_TAG,"CLOCK" PC_VERSION " START P25 continuous 32x8 GRB limit=%u budget=%u canvas_max=%u\r\n",
             MATRIX_MAX_LEVEL,MATRIX_BUDGET,PC_CANVAS_MAX_SUM);
     pc_timing mode={0};
     int voted=0;
