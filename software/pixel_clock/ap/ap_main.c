@@ -33,20 +33,15 @@
 #define PC_MAX_SPIN 64u
 
 static matrix_t panel={.layout=PC_LAYOUT,.brightness=PC_BRIGHTNESS};
-/* Only pc_worker (rtos_core0_create_thread) touches the serial data path.
- * BK7258 SMP startup copies these sections into AP core 0's private TCM. */
-#if defined(PC_TEST)
+/* Use the same AP instruction RAM as CLOCK7.1, including SMP builds.
+ * Keep both buffers in normal zero-initialized RAM. */
+#ifdef PC_TEST
 #define PC_RAM_FN
-#define PC_LOCAL
-#elif CONFIG_SOC_SMP
-#define PC_RAM_FN __attribute__((section(".itcm_cpu0"),noinline,aligned(4)))
-#define PC_LOCAL __attribute__((section(".dtcm_cpu0"),aligned(4)))
 #else
 #define PC_RAM_FN __attribute__((section(".iram"),noinline,aligned(4)))
-#define PC_LOCAL
 #endif
-static PC_LOCAL uint32_t wire[MATRIX_COUNT];
-static PC_LOCAL uint32_t edge_ticks[MATRIX_COUNT+1];
+static uint32_t wire[MATRIX_COUNT];
+static uint32_t edge_ticks[MATRIX_COUNT+1];
 typedef uint32_t (*pc_shift_fn)(uint32_t, uint32_t, uint32_t, unsigned);
 typedef struct { pc_shift_fn shift; unsigned spin; } pc_timing;
 
@@ -365,10 +360,10 @@ static void pc_led_report(uint64_t now)
     if (!led_stats.next_log) led_stats.next_log=now+10000000u;
     if (now<led_stats.next_log) return;
     led_stats.next_log=now+60000000u;
-    BK_LOGI(PC_TAG,"CLOCK7.2 LED tx=%u reject=%u outlier=%u replay=%u slot_ns=%u frame_us=%u\r\n",
+    BK_LOGI(PC_TAG,"CLOCK7.2.1 LED tx=%u reject=%u outlier=%u replay=%u slot_ns=%u frame_us=%u\r\n",
             led_stats.tx,led_stats.rejected,led_stats.outliers,led_stats.replayed,
             led_stats.slot,led_stats.last_us);
-    BK_LOGI(PC_TAG,"CLOCK7.2 TIMING post=%u probe=%u spike=%u peak_ns=%u index=%u\r\n",
+    BK_LOGI(PC_TAG,"CLOCK7.2.1 TIMING post=%u probe=%u spike=%u peak_ns=%u index=%u\r\n",
             led_stats.post,led_stats.probed,led_stats.spikes,led_stats.peak_ns,led_stats.peak_pixel);
     led_stats.peak_ns=led_stats.peak_pixel=0;
 }
@@ -546,7 +541,7 @@ static int pc_display(pc_timing *mode, int *voted)
         unsigned was_paused=view.paused;
         int image_changed=pc_canvas_read(&view);
         if (view.animated && view.paused!=was_paused)
-            BK_LOGI(PC_TAG,"CLOCK7.2 ANIM paused=%u tx=%u\r\n",view.paused,led_stats.tx);
+            BK_LOGI(PC_TAG,"CLOCK7.2.1 ANIM paused=%u tx=%u\r\n",view.paused,led_stats.tx);
         if (revision!=view.revision) date_mode=rotation=0;
         int show_image=view.ceiling && status!=PC_SETUP;
         unsigned level=__atomic_load_n(&brightness,__ATOMIC_RELAXED);
@@ -593,14 +588,39 @@ static int pc_display(pc_timing *mode, int *voted)
     }
 }
 
+#ifndef PC_TEST
+/* Check all five entry points before the first indirect calibration call.
+ * The BK7258 AP linker script supplies the bounds. Strip the Thumb bit. */
+static int pc_check_iram(void)
+{
+    extern unsigned char __iram_start__[], __iram_end__[];
+    const uintptr_t start=(uintptr_t)__iram_start__, end=(uintptr_t)__iram_end__;
+    const uintptr_t entries[]={(uintptr_t)pc_fast,(uintptr_t)pc_pad4,
+        (uintptr_t)pc_pad8,(uintptr_t)pc_spin,(uintptr_t)pc_stream};
+    for (unsigned i=0;i<sizeof(entries)/sizeof(entries[0]);i++) {
+        uintptr_t address=entries[i] & ~(uintptr_t)1;
+        if (address<start || address>=end) {
+            BK_LOGE(PC_TAG,"CLOCK7.2.1 IRAM mismatch entry=%u addr=0x%x range=0x%x..0x%x\r\n",
+                    i,(unsigned)address,(unsigned)start,(unsigned)end);
+            return -26;
+        }
+    }
+    BK_LOGI(PC_TAG,"CLOCK7.2.1 IRAM OK fast=0x%x\r\n",(unsigned)entries[0]);
+    return 0;
+}
+#endif
+
 static void pc_worker(void *arg)
 {
     (void)arg;
-    BK_LOGI(PC_TAG,"CLOCK7.2 START P25 continuous 32x8 GRB limit=%u budget=%u canvas_max=%u\r\n",
+    BK_LOGI(PC_TAG,"CLOCK7.2.1 START P25 continuous 32x8 GRB limit=%u budget=%u canvas_max=%u\r\n",
             MATRIX_MAX_LEVEL,MATRIX_BUDGET,PC_CANVAS_MAX_SUM);
     pc_timing mode={0};
     int voted=0;
     int rc=pc_init();
+#ifndef PC_TEST
+    if (!rc) rc=pc_check_iram();
+#endif
     if (!rc) {
         rtos_delay_milliseconds(500);
         rc=pc_display(&mode,&voted);
