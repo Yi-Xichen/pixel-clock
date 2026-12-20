@@ -1,51 +1,184 @@
 <!doctype html>
 <html lang="zh-CN">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>像素画板 · 桌面时钟</title>
+<meta name="theme-color" content="#0d1117">
+<title>像素时钟 · 控制中心</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#efece5;color:#23271f;font:16px/1.5 system-ui,sans-serif}main{max-width:800px;margin:0 auto;padding:clamp(22px,5vw,54px) clamp(14px,4vw,36px)}
-header{display:flex;align-items:baseline;justify-content:space-between;border-bottom:2px solid #323a30;padding-bottom:12px}h1{margin:0;font-size:clamp(26px,5vw,42px);letter-spacing:-.045em}header span{font:600 14px monospace}.board{margin:22px 0 8px;background:#202721;border-radius:9px;padding:clamp(6px,2vw,15px);box-shadow:0 3px 0 #babdb0}canvas{display:block;width:100%;aspect-ratio:4}#grid{touch-action:none;cursor:crosshair}p{margin:8px 0;color:#4e594d;font-size:14px}h2{font-size:15px;margin:22px 0 8px}.tools,.actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}button{font:inherit;cursor:pointer;background:#fffdf7;border:1px solid #aaa99f;border-radius:7px;padding:9px 13px;color:inherit}button[aria-pressed=true]{outline:2px solid #202721;outline-offset:2px}.ink{width:34px;height:34px;padding:0;border-radius:50%;border:2px solid #faf9f4}.actions{border-top:1px solid #c3c5b9;margin-top:22px;padding-top:16px}.primary{background:#194f3c;color:white;border-color:#194f3c;font-weight:650}.text{background:transparent;border-color:transparent;text-decoration:underline}button:disabled{opacity:.55}#notice{min-height:1.5em}button:focus-visible,canvas:focus-visible{outline:3px solid #296ed5;outline-offset:3px}
-details{margin-top:22px}
-summary{cursor:pointer;font-size:15px;font-weight:600}
-section{margin-top:18px;border-top:1px solid #c3c5b9}
-.section-title{display:flex;align-items:center;justify-content:space-between;margin:8px 0}
-.section-title h2{margin:0}
-#restore{font-size:14px;color:#194f3c;padding:8px 0}
-.gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-.preset{padding:6px;font-size:14px;font-weight:550;line-height:1.4}
-.preset canvas{background:#202721;border-radius:4px;padding:4px;margin-bottom:5px;aspect-ratio:auto}
-.preset[aria-pressed=true]{border-color:#194f3c;background:#ddeddf;color:#194f3c;outline-color:#194f3c}
-@media(max-width:560px){
-  .gallery{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-  .actions{margin-top:16px;padding-top:14px;gap:5px}
-  .actions button{font-size:15px;padding:10px 7px}
-  .actions .text{margin-left:auto;padding-inline:2px}
-  .tools{display:grid;grid-template-columns:auto repeat(8,1fr);gap:7px}
-  .ink{width:100%;height:auto;aspect-ratio:1;max-width:40px}
-  #erase{font-size:14px;padding:7px 5px}
-  h2{margin-top:14px}
+:root{color-scheme:dark;--bg:#0d1117;--panel:#161c25;--line:#29323e;--muted:#99a8ba;--text:#f1f5fa;--mint:#65ebc5;--ink:#0a2d26;--pad:clamp(16px,3vw,24px)}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:960px;padding:24px 22px 42px;margin:auto}
+header,.row,.section-title,.actions,.tools,.tabs,#playback,.inline,button{display:flex;align-items:center;gap:9px}
+header,.row,.section-title,#playback{justify-content:space-between}
+header{margin:0 0 24px;position:relative}
+h1,h2,h3,p{margin:0}
+h1{font-size:21px;letter-spacing:.04em}h2{font-size:16px;display:flex;align-items:center;gap:9px}h3{font-size:14px;font-weight:500}
+small,p,.muted{color:var(--muted);font-size:13px}
+svg{width:19px;height:19px;flex:none;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.brand{width:32px;height:32px;fill:var(--mint);stroke:none}
+h2 svg{color:var(--mint)}
+button,select{font:inherit;color:inherit;background:#222b37;border:1px solid #343f4d;border-radius:9px;padding:9px 14px;cursor:pointer;justify-content:center;touch-action:manipulation}
+button:hover:not(:disabled){filter:brightness(1.16)}
+button:disabled{opacity:.48;cursor:default}
+button:focus-visible,canvas:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid white;outline-offset:3px}
+#connection{display:flex;align-items:center;gap:8px;color:#ffc376;font-size:13px}
+#connection::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 9px currentColor}
+#connection.ok{color:var(--mint)}
+.tabs,.choices{background:#0d131c;border:1px solid #27303c;border-radius:11px;padding:4px;gap:4px}
+.tabs button,.choices button{border:0;font-size:14px;white-space:nowrap;color:#a9b6c7;background:transparent;padding:8px 15px;border-radius:7px;min-height:37px}
+.tabs button[aria-pressed=true],.choices button[aria-pressed=true]{color:var(--mint);background:#213a3b;font-weight:600}
+nav.tabs{position:absolute;left:50%;transform:translateX(-50%);background:#151c25}
+nav.tabs button[aria-pressed=true]{background:var(--mint);color:var(--ink)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:var(--pad)}
+.hero{background:linear-gradient(135deg,#1a2430,#141a23 80%);padding-bottom:16px}
+.mono,.mono *{font-family:ui-monospace,"SFMono-Regular",Consolas,monospace;font-variant-numeric:tabular-nums}
+#power{color:var(--mint);background:#193632;border:1px solid #28554a;padding:7px 13px;font-size:14px}
+#power[aria-pressed=false]{color:#c9d3e2;background:#232c37;border-color:#394451}
+.board{background:#070a10;border-radius:12px;padding:clamp(8px,1.85vw,18px);margin:16px 0 12px;box-shadow:0 1px 0 #35404e,inset 0 2px 6px #0009}
+canvas{display:block;width:100%;height:auto;aspect-ratio:4}
+#grid{touch-action:none;cursor:crosshair}
+#deviceTime{font-size:15px;letter-spacing:.025em}#liveMode{color:var(--muted);font-size:13px}
+.swatch{width:27px;height:27px;border-width:2px}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0}
+.choices{display:grid;grid-template-columns:repeat(var(--n,2),minmax(0,1fr))}
+.choices button{padding:7px 4px}
+#modes{margin-top:19px;--n:4}
+#modes button{flex-direction:column;gap:6px;padding:12px 0;font-size:13px}
+#modes svg{width:22px;height:22px}
+#level{--n:4;margin-top:10px}
+.field{margin-top:17px}
+.settings .field>.choices{width:63%}
+#artControls{margin:12px 0 0}
+#artControls button{font-size:13px;padding:6px 12px}
+#palette{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));justify-items:center;align-items:center;gap:3px;width:63%}
+.swatch,.ink{padding:0;border-radius:50%;border:3px solid var(--panel);width:30px;height:30px;flex-shrink:1;aspect-ratio:1}
+.swatch[aria-pressed=true],.ink[aria-pressed=true]{box-shadow:0 0 0 2px white}
+#blink{height:26px;width:46px;background:#414c5d;border:0;border-radius:24px;padding:4px;justify-content:flex-start}
+#blink::before{content:"";width:18px;height:18px;border-radius:50%;background:white}
+#blink[aria-checked=true]{background:var(--mint);justify-content:flex-end}
+#blink[aria-checked=true]::before{background:#10352d}
+.info{display:grid;grid-template-columns:repeat(4,1fr);padding:18px 0}
+.info div{padding-left:var(--pad);border-left:1px solid var(--line)}
+.info div:first-child{border:0}
+.info small{display:flex;align-items:center;gap:7px;margin-bottom:5px}
+.info svg{width:16px;height:16px}
+.info b{font:500 15px ui-monospace,monospace}
+#saveState{font-size:12px;color:var(--muted)}
+#saveState.warn,#error{color:#ffba83}
+#error{margin:0 0 16px;text-align:center;font-size:14px}
+#studio h3{margin:20px 0 8px}
+.tools,.actions{flex-wrap:wrap}.ink{width:36px;height:36px}
+.tools button:not(.ink)[aria-pressed=true],#probe[aria-pressed=true]{color:var(--mint);border-color:var(--mint)}
+.actions{margin:20px 0 9px}
+.primary{background:var(--mint);color:var(--ink);font-weight:650;border-color:transparent}
+.text{background:transparent;border-color:transparent;color:var(--mint);font-size:14px;padding-inline:4px}
+#clear{margin-left:auto;color:var(--muted)}
+#playback{margin-top:12px;font-size:14px}
+select,#playback button{padding:7px 10px}
+#studio section,details{margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}
+summary{cursor:pointer;color:var(--muted);font-size:14px}
+details p{margin:10px 0}
+.gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:16px}
+.preset{display:block;padding:8px;font-size:14px}
+.preset canvas{background:#0b1017;padding:5px;margin-bottom:7px;border-radius:5px}
+.preset[aria-pressed=true]{border-color:var(--mint);color:var(--mint);background:#163634}
+@media(max-width:760px){
+ main{padding:16px 13px 32px}header{flex-wrap:wrap;gap:16px;margin:0 0 14px}
+ nav.tabs{position:static;order:3;transform:none;width:100%}nav.tabs button{flex:1}
+ .split{grid-template-columns:1fr;gap:12px;margin:12px 0}.card{border-radius:14px}
+ .hero{padding:14px}.hero h2{font-size:15px}.brand{width:28px;height:28px}h1{font-size:19px}
+ #deviceTime{font-size:13px}#liveMode,.hero small{font-size:12px}
+ .info{grid-template-columns:1fr 1fr;row-gap:18px}.info div:nth-child(3){border:0}
+ .gallery{grid-template-columns:1fr 1fr}
+ .tools{display:grid;grid-template-columns:auto repeat(8,1fr);gap:4px}
+ .ink,.swatch{width:clamp(20px,6.3vw,32px);height:clamp(20px,6.3vw,32px);border-width:2px}
+ #palette{width:64%;gap:3px}
+ .tools{justify-items:center}
+ #erase{justify-self:stretch}
+ #erase,.actions button,.tabs button{padding:9px 8px;font-size:14px}
+ .actions{gap:5px}#clear{padding:7px 0}#studio .tabs{gap:0}
 }
-@media(max-width:370px){
-  .tools{grid-template-columns:repeat(8,1fr)}
-  #erase{grid-column:1/4;grid-row:2}
+@media(max-width:380px){
+ .tabs button,#restore,.actions button,#erase{font-size:13px}
+ #deviceTime{font-size:12px}#liveMode{font-size:11px}
+ .tools{grid-template-columns:repeat(8,1fr)}#erase{grid-row:2;grid-column:1/4}
+ .choices button{font-size:13px}.hero h2 small{display:none}
+ #sync{display:none}
+ .section-title .tabs button{padding-inline:5px}
+ #artControls{flex-wrap:wrap}
 }
-.tabs{display:flex;gap:4px;padding:3px;background:#dedfd5;border-radius:9px}
-.tabs button{background:transparent;border:0;font-size:14px;padding:7px 12px}
-.tabs button[aria-pressed=true]{background:#194f3c;color:white;outline:none}
-.gallery[hidden],#playback[hidden]{display:none}
-#playback{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:10px 0;font-size:14px}
-#playback select{font:inherit;color:inherit;background:#fffdf7;border:1px solid #aaa99f;border-radius:6px;padding:6px}
-#playback button{padding:7px 10px}
-@media(max-width:360px){.tabs button{padding:7px}.actions button{font-size:14px}}
+/* Explicit spacing also works on embedded browsers without flex gap. */
+.inline,h2,[data-icon]{gap:0}
+.inline>*+*,h2 small{margin-left:8px}
+[data-icon] svg{margin-right:7px}
+#modes button{gap:0}
+#modes svg{margin:0 0 5px}
+#connection{gap:0}
+#connection::before{margin-right:8px}
+@media(max-width:760px){
+ nav.tabs{margin-top:14px}
+ header{row-gap:0}
+ .actions{gap:0}
+ .actions #clock{margin-left:6px}
+}
+@media(max-width:355px){
+ .tabs button,#restore,.actions button{padding-inline:5px}
+ #artControls button{padding:5px 8px}
+ .swatch{width:18px;height:18px}
+}
 </style>
-<main><header><h1>像素画板</h1><span>32 × 8</span></header>
+<main>
+<header>
+ <div class="inline"><svg class="brand" viewBox="0 0 32 32" aria-hidden="true"><path fill-rule="evenodd" d="M7 1h18v3h4v4h2v16h-2v4h-4v3H7v-3H3v-4H1V8h2V4h4zM8 5v3H5v16h3v3h16v-3h3V8h-3V5z"/><path d="M14 9h4v6h5v4h-9z"/></svg><h1>像素时钟</h1></div>
+ <nav class="tabs" aria-label="功能"><button id="homeTab" aria-pressed="true" data-icon="sliders">控制中心</button><button id="paintTab" aria-pressed="false" data-icon="brush">像素画板</button></nav>
+ <span id="connection">连接中</span>
+</header>
+<p id="error" role="status" hidden></p>
+<div id="home">
+ <section class="hero card">
+  <div class="row"><h2 data-icon="screen">灯板预览 <small class="mono">32 × 8</small></h2><button id="power" data-icon="power" aria-pressed="false"><span>屏幕</span></button></div>
+  <div class="board"><canvas id="live" width="1024" height="256" aria-label="灯板最近发送的画面"></canvas></div>
+  <div class="row"><div class="inline"><span class="mono" id="deviceTime">--/--　--:--:--</span><small id="sync"></small></div><span id="liveMode">等待设备</span></div>
+ </section>
+ <div class="split">
+  <section class="card">
+   <h2 data-icon="layers">显示设置</h2>
+   <div id="modes" class="choices" role="group" aria-label="显示模式">
+    <button data-set="mode=clock" data-icon="clock">时钟</button>
+    <button data-set="mode=date" data-icon="date">日期</button>
+    <button data-set="mode=still" data-icon="image">静态图</button>
+    <button data-set="mode=motion" data-icon="play">动画</button>
+   </div>
+   <div class="row" id="artControls" hidden><small id="artName"></small><div class="inline"><button id="pause">暂停</button><button data-set="next=0">下一幅</button></div></div>
+   <div class="row field"><h3>灯板亮度</h3><small class="mono" id="brightnessValue">—</small></div>
+   <div id="level" class="choices" role="group" aria-label="亮度">
+    <button data-set="level=0">极低</button><button data-set="level=1">低</button><button data-set="level=2">中</button><button data-set="level=3">高</button>
+   </div>
+  </section>
+  <section class="card settings">
+   <div class="row"><h2 data-icon="clock">时钟设置</h2><span id="saveState" role="status"></span></div>
+   <div class="row field"><h3>数字字体</h3><div class="choices" role="group" aria-label="字体"><button data-set="font=0">经典</button><button data-set="font=1">宽体</button></div></div>
+   <div class="row field"><h3>时间格式</h3><div class="choices" role="group" aria-label="时间格式"><button data-set="h12=0">24 小时</button><button data-set="h12=1">12 小时</button></div></div>
+   <div class="row field"><h3>数字颜色</h3><div id="palette" role="group" aria-label="数字颜色"></div></div>
+   <div class="row field"><h3>冒号闪烁</h3><button id="blink" role="switch" aria-label="冒号闪烁" aria-checked="false"></button></div>
+  </section>
+ </div>
+ <section class="card info" aria-label="设备信息">
+  <div><small data-icon="wifi">Wi-Fi 信号</small><b id="signal">—</b></div>
+  <div><small data-icon="network">IP 地址</small><b id="ip">—</b></div>
+  <div><small data-icon="timer">运行时长</small><b id="up">—</b></div>
+  <div><small data-icon="chip">固件版本</small><b id="firmware">—</b></div>
+ </section>
+</div>
+<div id="studio" class="card" hidden>
+<div class="row"><h2 data-icon="brush">像素画板</h2><small class="mono">32 × 8</small></div>
 <div class="board"><canvas id="grid" width="768" height="192" tabindex="0" aria-label="像素画板。方向键移动，空格绘制。"></canvas></div>
 <p id="tip">点按或拖动绘制。左上角对应灯板第一颗灯。</p>
 <div id="playback" hidden>
   <label>播放速度 <select id="speed"><option value="1">慢速</option><option value="2" selected>标准</option><option value="3">快速</option></select></label>
   <button id="freeze">截取当前帧</button>
 </div>
-<h2>画笔</h2><div class="tools" id="tools"><button id="erase" type="button">橡皮擦</button></div>
+<h3>画笔</h3><div class="tools" id="tools"><button id="erase" type="button">橡皮擦</button></div>
 <div class="actions"><button class="primary" id="send">显示到灯板</button><button id="clock">返回时钟</button><button class="text" id="clear">清空画布</button></div>
 <p id="notice" role="status">点击「显示到灯板」发送整幅画。</p>
 <section aria-label="预设图案">
@@ -57,12 +190,12 @@ section{margin-top:18px;border-top:1px solid #c3c5b9}
   <summary>显示诊断</summary>
   <p>四角亮绿灯，其余 252 颗应保持熄灭。载入后点「显示到灯板」，观察两分钟。长按 KEY2 三秒暂停刷新，再观察两分钟。双击 KEY1 返回时钟。</p>
   <button id="probe" type="button" aria-pressed="false">载入四角测试</button>
-</details></main>
+</details></div></main>
 <script>
 'use strict';
 const el=id=>document.getElementById(id);
 const grid=el('grid'), ctx=grid.getContext('2d'), cells=new Uint8Array(256);
-const colors=['#353f37','#fa6056','#ff9b3a','#f4d44c','#69cf69','#47d2cd','#558af1','#ad7fe9','#f8f8e9'];
+const colors=['#1c2633','#fa6056','#ff9b3a','#f4d44c','#69cf69','#47d2cd','#558af1','#ad7fe9','#f8f8e9'];
 const names=['橡皮擦','红','橙','黄','绿','青','蓝','紫','白'];
 let pen=1, pointer=null, last=null, cursor=[0,0], keyboard=false, edits=0;
 function choose(index){
@@ -358,18 +491,154 @@ el('clear').onclick=()=>{
   if(!selected && cells.some(Boolean))draft=cells.slice();
   replaceDrawing(new Uint8Array(256),null,'画布已清空，点击「显示到灯板」可熄灭像素。');
 };
-async function submit(clock){
-  const version=edits,animated=!!clip;
-  el('send').disabled=el('clock').disabled=true;
-  el('notice').textContent='正在发送…';
-  try{
-    const form=new URLSearchParams(clock?{mode:'clock'}:clip?
-      {loop:el('speed').value+clip.map(f=>f.join('')).join('')}:{pixels:cells.join('')});
-    const res=await fetch('/draw',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:form.toString()});
-    if(!res.ok)throw Error();
-    el('notice').textContent=clock?'已请求返回时钟。':(version!==edits?'已发送，还有新的修改待发送。':animated?'灯板已开始循环播放，可关闭网页。':'图案已发送。');
-  }catch{el('notice').textContent='发送失败，请确认手机和时钟连接同一网络后重试。';}
-  finally{el('send').disabled=el('clock').disabled=false;}
+const icons={
+ sliders:'M3 6h4m4 0h10M3 18h10m4 0h4M7 4h4v4H7zM13 16h4v4h-4z',
+ brush:'M10 14l9-11 2 2-10 11M10 14c-5-2-4 5-7 6 7 2 11-2 7-6z',
+ screen:'M2 5h20v14H2zM6 10v.2m4-.2v.2m4-.2v.2m4-.2v.2M6 14v.2m4-.2v.2m4-.2v.2m4-.2v.2',
+ power:'M12 2v10M6 5a9 9 0 1 0 12 0',
+ layers:'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
+ clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 6v6l4 2',
+ date:'M3 5h18v16H3zM3 10h18M8 3v4m8-4v4M8 14h2m4 0h2m-8 3h2',
+ image:'M3 4h18v16H3zM3 17l6-6 5 5 3-3 4 4M17 8a1 1 0 1 1-2 0 1 1 0 1 1 2 0',
+ play:'M6 3l14 9-14 9z',wifi:'M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20h.1',
+ network:'M9 3h6v5H9zM12 8v4M5 16v-4h14v4M2 16h6v5H2zM16 16h6v5h-6z',
+ timer:'M20 14a8 8 0 1 1-16 0 8 8 0 1 1 16 0M12 14l3-4M9 2h6M18 8l2-2',
+ chip:'M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3M19 9h3m-3 6h3'
+};
+document.querySelectorAll('[data-icon]').forEach(b=>b.insertAdjacentHTML('afterbegin',
+ '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+icons[b.dataset.icon]+'"/></svg>'));
+['#52c8ff','#ff6166','#ffac50','#64df88','#657cff','#ce82ff','#f4f7ff'].forEach((color,i)=>{
+ const button=document.createElement('button');
+ button.className='swatch';
+ button.title=['蓝青','红','橙','绿','蓝','紫','白'][i];
+ button.setAttribute('aria-label',button.title);
+ button.style.background=color;
+ button.dataset.set='tint='+i;
+ el('palette').append(button);
+});
+const live=el('live').getContext('2d');
+let state=null, lastRGB='', lastSync=0, busy=false, pollTimer, editing=false, connected=false;
+function showFrame(rgb){
+ if(rgb===lastRGB)return;
+ lastRGB=rgb;
+ live.clearRect(0,0,1024,256);
+ for(let i=0;i<256;i++){
+   const values=Array.from(rgb.slice(i*3,i*3+3),v=>parseInt(v,16));
+   const peak=Math.max(...values);
+   const c=peak?'rgb('+values.map(v=>Math.round(Math.sqrt(v/peak)*(150+Math.min(peak,4)*26))).join(',')+')':'#171e28';
+   live.fillStyle=c; live.shadowBlur=peak?13:0;live.shadowColor=c;
+   const x=(i%32)*32+4,y=Math.floor(i/32)*32+4;
+   live.beginPath();
+   if(live.roundRect)live.roundRect(x,y,24,24,5);
+   else live.rect(x,y,24,24);
+   live.fill();
+ }
+ live.shadowBlur=0;
 }
-el('send').onclick=()=>submit(false);el('clock').onclick=()=>submit(true);render();
+const pad=n=>String(n).padStart(2,'0');
+const duration=s=>[Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(pad).join(':');
+function updateTime(){
+ if(!state || !connected)return;
+ const delta=Math.floor((performance.now()-lastSync)/1000);
+ const t=(state.time+delta)%86400;
+ const day=pad(Math.floor(state.date/100))+'/'+pad(state.date%100);
+ const hours=Math.floor(t/3600);
+ const time=state.h12?(hours<12?'上午 ':'下午 ')+duration((hours%12||12)*3600+t%3600):duration(t);
+ el('deviceTime').textContent=state.time===86400?'等待校时':day+'  '+time;
+ el('up').textContent=duration(state.uptime+delta);
+}
+function online(ok){
+ connected=ok;lock(busy);
+ el('connection').textContent=ok?'已连接':'连接中断';
+ el('connection').classList.toggle('ok',ok);
+ el('error').hidden=ok;
+ el('error').textContent=ok?'':'未收到设备状态，正在重试。请确认手机与时钟在同一局域网。';
+}
+function showState(s){
+ if(typeof s.rgb!=='string'||!/^[0-8]{768}$/.test(s.rgb))throw Error('frame');
+ state=s;lastSync=performance.now();online(true);
+ showFrame(s.rgb);updateTime();
+ el('sync').textContent=s.synced?'已校时':s.time===86400?'':'离线走时';
+ el('power').setAttribute('aria-pressed',String(!!s.power));
+ el('power').querySelector('span').textContent=s.power?'熄屏':'唤醒';
+ el('liveMode').textContent=s.power?['时钟','日期','静态图','动画'][s.mode]+(s.paused?' · 已暂停':''):'已熄屏';
+ el('artControls').hidden=s.mode<2;
+ el('artName').textContent=s.mode<2?'':!s.preset?'自定义':s.mode===2?presets[s.preset-1][0]:scenes[s.preset-1];
+ el('pause').hidden=s.mode!==3;
+ el('pause').textContent=s.paused?'继续':'暂停';
+ el('brightnessValue').textContent=(s.level+1)*25+'%';
+ el('blink').setAttribute('aria-checked',String(!!s.blink));
+ document.querySelectorAll('[data-set]').forEach(b=>{
+    const [key,val]=b.dataset.set.split('=');
+    if(key!=='next')b.setAttribute('aria-pressed',String((key==='mode'?['clock','date','still','motion'][s.mode]:String(s[key]))===val));
+ });
+ el('saveState').textContent=['设置已同步','正在保存…','保存失败，请重试'][s.save];
+ el('saveState').classList.toggle('warn',s.save===2);
+ el('signal').textContent=s.rssi?s.rssi+' dBm':'暂无数据';
+ el('ip').textContent=s.ip;
+ el('firmware').textContent='V'+s.version;
+}
+async function post(body){
+ const controller=new AbortController(), timeout=setTimeout(()=>controller.abort(),4500);
+ try{
+  const res=await fetch('/draw',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body,signal:controller.signal});
+  if(!res.ok)throw Error('request');
+  return res.status===204?null:await res.json();
+ }finally{clearTimeout(timeout);}
+}
+function schedule(ms){
+ clearTimeout(pollTimer);
+ if(!document.hidden)pollTimer=setTimeout(poll,ms);
+}
+let reading=false,epoch=0;
+async function poll(){
+ if(reading||busy||document.hidden)return;
+ reading=true;
+ const id=epoch;
+ try{const s=await post('state=1');if(id===epoch)showState(s);}
+ catch{if(id===epoch)online(false);}
+ finally{reading=false;schedule(!connected?2500:editing?4000:state.mode===3&&state.power&&!state.paused?400:900);}
+}
+function lock(active){
+ busy=active;
+ document.querySelectorAll('#home button,#send,#clock').forEach(b=>b.disabled=busy||!connected);
+}
+async function control(body){
+ if(busy||!connected)return;
+ epoch++;lock(true);
+ try{showState(await post(body));}
+ catch{online(false);}
+ finally{lock(false);schedule(900);}
+}
+document.querySelectorAll('[data-set]').forEach(b=>b.onclick=()=>control(b.dataset.set));
+el('power').onclick=()=>control('power='+Number(!state.power));
+el('blink').onclick=()=>control('blink='+Number(!state.blink));
+el('pause').onclick=()=>control('pause='+Number(!state.paused));
+function page(paint){
+ editing=paint;
+ el('studio').hidden=!paint;el('home').hidden=paint;
+ el('paintTab').setAttribute('aria-pressed',String(paint));
+ el('homeTab').setAttribute('aria-pressed',String(!paint));
+ if(!paint)schedule(0);
+}
+el('paintTab').onclick=()=>page(true);
+el('homeTab').onclick=()=>page(false);
+document.addEventListener('visibilitychange',()=>schedule(0));
+setInterval(updateTime,500);
+async function submit(clock){
+ if(busy||!connected)return;
+ const version=edits,animated=!!clip;
+ epoch++;lock(true);
+ el('notice').textContent='正在发送…';
+ try{
+   const form=new URLSearchParams(clock?{mode:'clock'}:clip?
+     {loop:el('speed').value+clip.map(f=>f.join('')).join('')}:{pixels:cells.join('')});
+   const s=await post(form.toString());
+   if(s)showState(s);
+   el('notice').textContent=(clock?'已返回时钟。':version!==edits?'已发送，还有新的修改待发送。':animated?'动画已发送，可关闭网页。':'图案已发送。')+(state.power?'':'当前已熄屏，请在控制中心唤醒。');
+ }catch{el('notice').textContent='发送失败，请确认手机和时钟连接同一网络后重试。';}
+ finally{lock(false);schedule(180);}
+}
+el('send').onclick=()=>submit(false);el('clock').onclick=()=>submit(true);
+render();showFrame('0'.repeat(768));lock(false);poll();
 </script></html>

@@ -95,17 +95,24 @@ static uint32_t pc_fast(uint32_t word,uint32_t hi,uint32_t lo,unsigned spin){
 #define pc_spin pc_fast
 
 #define EF_NO_ERR 0
-static unsigned char stored[4];
+static unsigned char stored[6],legacy[4];
+static unsigned fail_write;
 static unsigned writes;
 static size_t ef_get_env_blob(const char *name,void *buf,size_t n,size_t *size)
 {
-    assert(!strcmp(name,"pc_ui_v1") && n==sizeof(stored));
+    if (!strcmp(name,"pc_ui_v1")) {
+        assert(n==sizeof(legacy));
+        memcpy(buf,legacy,n);
+        return *size=n;
+    }
+    assert(!strcmp(name,"pc_ui_v2") && n==sizeof(stored));
     memcpy(buf,stored,n);
     return *size=n;
 }
 static int ef_set_env_blob(const char *name,const void *buf,size_t n)
 {
-    assert(!mask && !strcmp(name,"pc_ui_v1") && n==sizeof(stored));
+    assert(!mask && !strcmp(name,"pc_ui_v2") && n==sizeof(stored));
+    if (fail_write) return -1;
     memcpy(stored,buf,n);
     writes++;
     return EF_NO_ERR;

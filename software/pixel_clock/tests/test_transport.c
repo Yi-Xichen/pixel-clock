@@ -50,6 +50,79 @@ int pc_network_start(void){return 0;}
 uint64_t pc_time_sample(void){return sample;}
 enum pc_status pc_network_status(void){return PC_JOINING;}
 
+static pc_state latest;
+static unsigned reports;
+pc_command pc_web_take(void){return (pc_command){0};}
+void pc_web_report(const pc_state *state,const uint32_t *frame,matrix_layout layout)
+{
+    assert(!mask && layout==PC_LAYOUT);
+    if (frame) {assert(frame==wire);reports++;}
+    latest=*state;
+}
+static void test_web(void)
+{
+    memcpy(legacy,(unsigned char[]){1,1,6,2},4);
+    pc_load_options();
+    assert(options.font==1 && options.tint==6 && brightness==75 && options.blink && !options.h12);
+    const char *bad[]={"","tint=7","level=4","blink=11","mode=Date","power=-1","pause=",
+        "next=1","font=0&level=1","h12=1 ","tint=00","power="};
+    for (unsigned i=0;i<sizeof(bad)/sizeof(*bad);i++) assert(!pc_parse_command(bad[i]).field);
+    pc_apply_command(pc_parse_command("font=0"),&view,1);
+    pc_apply_command(pc_parse_command("tint=0"),&view,2);
+    pc_apply_command(pc_parse_command("level=3"),&view,3);
+    pc_apply_command(pc_parse_command("h12=1"),&view,4);
+    pc_apply_command(pc_parse_command("blink=0"),&view,5);
+    pc_report_ui(&view,0);
+    assert(latest.save==1 && latest.h12 && !latest.blink && brightness==100);
+    for (unsigned h=0;h<24;h++) {
+        matrix_t expected={0};
+        expected.layout=panel.layout;
+        matrix_clock(&expected,((h+11)%12+1)*3600+300,FONT_CLASSIC);
+        pc_render(h*3600+301,PC_SYNCED,0);
+        assert(!panel.hide_colon && !memcmp(expected.pixels,panel.pixels,sizeof(panel.pixels)));
+    }
+    pc_save_options(2000004);
+    assert(writes==1);
+    fail_write=1;
+    pc_save_options(2000005);
+    pc_report_ui(&view,0);
+    assert(latest.save==2);
+    fail_write=0;
+    pc_apply_command(pc_parse_command("blink=0"),&view,6);
+    pc_save_options(2000006);
+    pc_load_options();
+    assert(writes==2 && options.h12 && !options.blink && !options.font && !options.tint);
+    pc_apply_command(pc_parse_command("power=0"),&view,7);
+    pc_report_ui(&view,0);
+    assert(!latest.power && !latest.save);
+    pc_apply_command(pc_parse_command("power=1"),&view,8);
+    pc_apply_command(pc_parse_command("mode=motion"),&view,9);
+    pc_canvas_read(&view);
+    assert(view.animated && view.preset==1);
+    pc_apply_command(pc_parse_command("pause=1"),&view,10);
+    pc_canvas_read(&view);
+    assert(view.paused);
+    pc_apply_command(pc_parse_command("next=0"),&view,11);
+    pc_canvas_read(&view);
+    assert(view.preset==2 && !view.paused);
+    pc_apply_command(pc_parse_command("mode=still"),&view,12);
+    pc_canvas_read(&view);
+    assert(!view.animated && view.preset==1);
+    pc_apply_command(pc_parse_command("mode=clock"),&view,13);
+    pc_canvas_read(&view);
+    assert(!view.ceiling);
+    uint32_t pixels[MATRIX_COUNT]={0};
+    char rgb[3*MATRIX_COUNT+1];
+    pixels[0]=0x03020500;
+    pixels[255]=0x08000000;
+    pixels[7]=0x00080000;
+    pixels[248]=0x00000800;
+    pc_preview(rgb,pixels,COLUMN_SNAKE);
+    assert(strlen(rgb)==768 && !strncmp(rgb,"235",3) && !strncmp(rgb+31*3,"080",3));
+    assert(!strncmp(rgb+224*3,"800",3) && !strcmp(rgb+255*3,"008"));
+    options.blink=1;
+    options.h12=0;
+}
 static void poll(enum pc_status status,unsigned count)
 {
     while (count--) {
@@ -156,11 +229,11 @@ static void test_controls(void)
     assert(!writes);
     pc_save_options(save_due);
     assert(writes==1);
-    options=(pc_options){1,0,0,3};
+    options=(pc_options){2,0,0,3,0,1};
     pc_load_options();
     assert(options.tint==1 && options.font==FONT_WIDE && options.level==0 && brightness==25);
     stored[2]=255;
-    options=(pc_options){1,0,0,3};
+    options=(pc_options){2,0,0,3,0,1};
     pc_load_options();
     assert(!options.tint && brightness==100);
 }
@@ -342,6 +415,7 @@ int main(void)
 {
     assert(!pc_init());
     test_controls();
+    test_web();
     check_blink();
     pc_timing mode={0};
     int voted=0;
@@ -402,6 +476,7 @@ int main(void)
     unsigned before=frames;
     assert(pc_display(&mode,&voted)==-25 && !mask && pixels==4);
     assert(!test_ctrl && !test_trace);
+    assert(reports>0);
     assert(panel.brightness==50 && frames>=before+3 && !strcmp(pc_bad_stage,"send"));
     assert(!pc_release(&voted)&&!boost&&requests==releases);
     puts("PASS: 80640 blink pairs, keys, settings, post-IRQ delay, SysTick, DWT wrap, 310 ns jitter, 17.9 us stalls, RTC fallback, bounded replay, animation boost and fault stop");

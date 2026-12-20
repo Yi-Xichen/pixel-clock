@@ -4,6 +4,9 @@
 #include <driver/aon_rtc.h>
 #include <lwip/sockets.h>
 #include <lwip/inet.h>
+#include <modules/wifi.h>
+#include "control.h"
+#include "clock_app.h"
 #include "gallery.h"
 #include "http_form.h"
 #include "../build/private/canvas_page.h"
@@ -13,6 +16,60 @@ static beken_thread_t web_task;
 static uint32_t sta_address;
 static pc_player player;
 static char request[PC_MAX_FORM+2048];
+
+/* One HTTP worker, one display task. No sockets or flash writes while
+ * holding guard. Acknowledge a change after publishing the new view. */
+static pc_command mailbox;
+static unsigned taken,ready;
+static pc_state latest;
+static char preview_rgb[MATRIX_COUNT*3+1];
+static char response[1280];
+static uint64_t boot_us;
+
+pc_command pc_web_take(void)
+{
+    pc_command cmd={0};
+    if (!guard || rtos_lock_mutex(&guard)!=BK_OK) return cmd;
+    if (!taken && mailbox.field) {
+        cmd=mailbox;
+        taken=1;
+    }
+    rtos_unlock_mutex(&guard);
+    return cmd;
+}
+
+void pc_web_report(const pc_state *state,const uint32_t *frame,matrix_layout layout)
+{
+    if (!guard || rtos_lock_mutex(&guard)!=BK_OK) return;
+    latest=*state;
+    if (frame) {
+        pc_preview(preview_rgb,frame,layout);
+        ready=1;
+    }
+    if (taken) {
+        mailbox.field=PC_NONE;
+        taken=0;
+    }
+    rtos_unlock_mutex(&guard);
+}
+
+static int apply_command(pc_command cmd)
+{
+    if (rtos_lock_mutex(&guard)!=BK_OK) return 0;
+    int queued=!mailbox.field;
+    if (queued) mailbox=cmd;
+    rtos_unlock_mutex(&guard);
+    if (!queued) return 0;
+    for (unsigned i=0;i<60;i++) {
+        rtos_delay_milliseconds(10);
+        if (rtos_lock_mutex(&guard)!=BK_OK) return 0;
+        int done=!mailbox.field;
+        if (!done && !taken && i==59) mailbox.field=PC_NONE;
+        rtos_unlock_mutex(&guard);
+        if (done) return 1;
+    }
+    return 0;
+}
 
 static uint32_t address_now(void)
 {
@@ -85,11 +142,54 @@ static void reply(int fd,const char *status,const char *body)
 {
     char header[256];
     size_t length=strlen(body);
-    int n=snprintf(header,sizeof(header),"HTTP/1.1 %s\r\nContent-Type: text/html; charset=utf-8\r\n"
+    const char *type=body==response ? "application/json" : "text/html";
+    int n=snprintf(header,sizeof(header),"HTTP/1.1 %s\r\nContent-Type: %s; charset=utf-8\r\n"
         "Content-Length: %u\r\nCache-Control: no-store\r\nX-Frame-Options: DENY\r\nConnection: close\r\n\r\n",
-        status,(unsigned)length);
+        status,type,(unsigned)length);
     if (n>0 && (size_t)n<sizeof(header) && send_all(fd,header,(size_t)n))
         send_all(fd,body,length);
+}
+
+/* Serialize only the signal level. Never expose station credentials. */
+static int signal_dbm(uint64_t now)
+{
+    static uint64_t next;
+    static int rssi;
+    if (now>=next) {
+        wifi_link_status_t link={0};
+        rssi=bk_wifi_sta_get_link_status(&link)==BK_OK &&
+              link.rssi<0 && link.rssi>-128 ? link.rssi : 0;
+        next=now+5000000u;
+    }
+    return rssi;
+}
+
+static int state_json(const char *ip)
+{
+    uint64_t sample=pc_time_sample();
+    uint64_t now=bk_aon_rtc_get_us();
+    int signal=signal_dbm(now);
+    if (rtos_lock_mutex(&guard)!=BK_OK) return 0;
+    pc_state v=latest;
+    /* Copy the pixel string to the far end of the response buffer. */
+    char *pixels=response+sizeof(response)-sizeof(preview_rgb);
+    memcpy(pixels,preview_rgb,sizeof(preview_rgb));
+    unsigned ok=ready;
+    rtos_unlock_mutex(&guard);
+    if (!ok) return 0;
+    size_t room=sizeof(response)-sizeof(preview_rgb);
+    int n=snprintf(response,room,
+        "{\"version\":\"" PC_VERSION "\",\"ip\":\"%s\",\"rssi\":%d,\"uptime\":%u,"
+        "\"time\":%u,\"date\":%u,\"synced\":%u,\"font\":%u,\"tint\":%u,"
+        "\"level\":%u,\"h12\":%u,\"blink\":%u,\"power\":%u,\"mode\":%u,"
+        "\"preset\":%u,\"paused\":%u,\"save\":%u,\"rgb\":\"",
+        ip,signal,(unsigned)((now-boot_us)/1000000u),pc_local_seconds(sample,now),
+        pc_month_day(sample,now),pc_network_status()==PC_SYNCED ? 1u : 0u,
+        v.font,v.tint,v.level,v.h12,v.blink,v.power,v.mode,v.preset,v.paused,v.save);
+    if (n<=0 || (size_t)n+3u>room) return 0;
+    memmove(response+n,pixels,sizeof(preview_rgb)-1);
+    memcpy(response+n+sizeof(preview_rgb)-1,"\"}",3);
+    return 1;
 }
 
 static void handle(int fd,uint32_t address,const char *ip)
@@ -120,10 +220,15 @@ static void handle(int fd,uint32_t address,const char *ip)
             return;
         }
         pc_clip next;
-        int clock=!strcmp(body,"mode=clock");
-        if (!clock && !pc_parse_clip(body,received,&next)) break;
-        if (publish(clock ? NULL : &next)) reply(fd,"204 No Content","");
-        else reply(fd,"503 Service Unavailable","");
+        pc_command cmd=pc_parse_command(body);
+        if (cmd.field || !strcmp(body,"state=1")) {
+            if ((!cmd.field || apply_command(cmd)) && state_json(ip))
+                reply(fd,"200 OK",response);
+            else reply(fd,"503 Service Unavailable","");
+        } else if (pc_parse_clip(body,received,&next)) {
+            if (publish(&next)) reply(fd,"204 No Content","");
+            else reply(fd,"503 Service Unavailable","");
+        } else break;
         return;
     }
     reply(fd,"400 Bad Request","");
@@ -178,6 +283,7 @@ static void canvas_worker(void *unused)
 
 int pc_canvas_start(void)
 {
+    boot_us=bk_aon_rtc_get_us();
     int rc=rtos_init_mutex(&guard);
     if (rc!=BK_OK) return rc;
     return rtos_create_thread(&web_task,6,"pc_canvas",canvas_worker,6144,0);
