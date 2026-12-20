@@ -1,7 +1,7 @@
 #pragma once
 #include "art.h"
 
-#define PC_VERSION "8.2"
+#define PC_VERSION "8.2.1"
 enum pc_field {
     PC_NONE, PC_FONT, PC_TINT, PC_LEVEL, PC_H12, PC_BLINK, PC_POWER,
     PC_MODE, PC_PAUSE, PC_NEXT, PC_SCHEDULE,
@@ -12,7 +12,7 @@ enum pc_mode { PC_CLOCK, PC_DATE, PC_STILL, PC_MOTION };
 typedef struct { uint8_t version,enabled,off_h,off_m,wake_h,wake_m; } pc_schedule;
 typedef struct {
     enum pc_field field;
-    unsigned value;
+    unsigned value,effect;
     pc_schedule plan;
     const char *pixels;
 } pc_command;
@@ -32,7 +32,7 @@ static inline uint8_t pc_pair(const char *p)
 }
 
 typedef struct {
-    unsigned timer,off,wake,boot,intro,filled;
+    unsigned timer,off,wake,boot,effect,intro,filled;
     unsigned font,tint,level,h12,blink,power,mode,preset,paused,save;
 } pc_state;
 
@@ -47,10 +47,22 @@ static inline pc_command pc_parse_command(const char *body)
     } fields[]={
         {"font=",PC_FONT,1},{"tint=",PC_TINT,6},{"level=",PC_LEVEL,3},
         {"h12=",PC_H12,1},{"blink=",PC_BLINK,1},{"power=",PC_POWER,1},
-        {"boot=",PC_BOOT,PC_INTRO_MAX},{"intro=",PC_INTRO,PC_INTRO_MAX},
         {"pause=",PC_PAUSE,1},{"next=",PC_NEXT,0}
     };
     static const char *const modes[]={"mode=clock","mode=date","mode=still","mode=motion"};
+    /* One update for both selectors. V8.2 pages send just the ID. */
+    if (!strncmp(body,"boot=",5) || !strncmp(body,"intro=",6)) {
+        enum pc_field field=*body=='b' ? PC_BOOT : PC_INTRO;
+        const char *v=body+(field==PC_BOOT ? 5 : 6);
+        if (v[0]<'0' || v[0]>'0'+(int)PC_INTRO_MAX) return (pc_command){0};
+        unsigned id=(unsigned)(v[0]-'0'),effect=pc_default_effect(id);
+        if (v[1]) {
+            if (strncmp(v+1,"&effect=",8) || v[9]<'0' ||
+                v[9]>='0'+PC_EFFECT_COUNT || v[10]) return (pc_command){0};
+            effect=(unsigned)(v[9]-'0');
+        }
+        return (pc_command){.field=field,.value=id,.effect=effect};
+    }
     /* Slots use one-based wire IDs. Only store includes a full drawing. */
     if (!strncmp(body,"store=",6) || !strncmp(body,"erase=",6)) {
         if (body[6]<'1' || body[6]>'0'+(int)PC_ART_SLOTS) return (pc_command){0};
@@ -102,5 +114,5 @@ static inline void pc_preview(char *dst,const uint32_t *frame,matrix_layout layo
 pc_command pc_web_take(void);
 void pc_web_report(const pc_state *state,const uint32_t *frame,matrix_layout layout,
                    const pc_art *album);
-void pc_canvas_intro(unsigned id,const pc_art *art);
+void pc_canvas_intro(unsigned id,unsigned effect,const pc_art *art);
 void pc_cancel_intro(void);

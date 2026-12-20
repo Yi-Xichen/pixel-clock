@@ -111,10 +111,10 @@ void pc_canvas_preset(unsigned animated,unsigned index)
     rtos_unlock_mutex(&guard);
 }
 
-void pc_canvas_intro(unsigned id,const pc_art *art)
+void pc_canvas_intro(unsigned id,unsigned effect,const pc_art *art)
 {
     if (!guard || rtos_lock_mutex(&guard)!=BK_OK) return;
-    pc_play_intro(&player,id,art,bk_aon_rtc_get_us());
+    pc_play_intro(&player,id,effect,art,bk_aon_rtc_get_us());
     rtos_unlock_mutex(&guard);
 }
 
@@ -210,13 +210,13 @@ static int state_json(const char *ip)
         "{\"version\":\"" PC_VERSION "\",\"ip\":\"%s\",\"rssi\":%d,\"uptime\":%u,"
         "\"time\":%u,\"date\":%u,\"synced\":%u,\"font\":%u,\"tint\":%u,"
         "\"level\":%u,\"h12\":%u,\"blink\":%u,\"power\":%u,\"mode\":%u,"
-        "\"boot\":%u,\"intro\":%u,\"filled\":%u,"
+        "\"boot\":%u,\"effect\":%u,\"intro\":%u,\"filled\":%u,"
         "\"timer\":%u,\"off\":%u,\"wake\":%u,"
         "\"preset\":%u,\"paused\":%u,\"save\":%u,\"rgb\":\"",
         ip,signal,(unsigned)((now-boot_us)/1000000u),pc_local_seconds(sample,now),
         pc_month_day(sample,now),pc_network_status()==PC_SYNCED ? 1u : 0u,
         v.font,v.tint,v.level,v.h12,v.blink,v.power,v.mode,
-        v.boot,v.intro,v.filled,v.timer,v.off,v.wake,v.preset,v.paused,v.save);
+        v.boot,v.effect,v.intro,v.filled,v.timer,v.off,v.wake,v.preset,v.paused,v.save);
     if (n<=0 || (size_t)n+3u>room) return 0;
     memmove(response+n,pixels,sizeof(preview_rgb)-1);
     memcpy(response+n+sizeof(preview_rgb)-1,"\"}",3);

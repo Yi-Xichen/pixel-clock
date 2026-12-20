@@ -101,9 +101,11 @@ static unsigned plan_writes,fail_read;
 static unsigned art_writes;
 static pc_art flash_slots[PC_ART_SLOTS];
 static uint8_t flash_boot;
-static int boot_present;
+static int boot_present,effect_present;
+static uint8_t flash_pair[2];
 static void *art_record(const char *name,size_t n)
 {
+    if (!strcmp(name,"pc_boot_v2")) { assert(n==2); return flash_pair; }
     if (!strcmp(name,"pc_boot_v1")) { assert(n==1); return &flash_boot; }
     const char *keys[]={"pc_art1_v1","pc_art2_v1","pc_art3_v1"};
     for (unsigned i=0;i<PC_ART_SLOTS;i++) {
@@ -121,6 +123,7 @@ static size_t ef_get_env_blob(const char *name,void *buf,size_t n,size_t *size)
     void *rec=art_record(name,n);
     if (rec) {
         assert(!mask);
+        if (rec==flash_pair && !effect_present) return *size=0;
         if (rec==&flash_boot && !boot_present) return *size=0;
         memcpy(buf,rec,n);
         return *size=fail_read ? n-1 : n;
@@ -145,7 +148,8 @@ static int ef_set_env_blob(const char *name,const void *buf,size_t n)
     if (rec) {
         assert(!mask);
         if (fail_write) return -1;
-        if (rec==&flash_boot) boot_present=1;
+        if (rec==flash_pair) effect_present=1;
+        assert(rec!=&flash_boot);
         memcpy(rec,buf,n);
         art_writes++;
         return EF_NO_ERR;

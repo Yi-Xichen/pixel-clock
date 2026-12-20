@@ -498,9 +498,9 @@ static uint64_t save_due;
 static unsigned date_mode,asleep,save_failed;
 
 static const char *const art_keys[PC_ART_SLOTS]={"pc_art1_v1","pc_art2_v1","pc_art3_v1"};
-#define BOOT_ENV "pc_boot_v1"
+#define BOOT_ENV "pc_boot_v2"
 static pc_art album[PC_ART_SLOTS];
-static uint8_t boot_id;
+static uint8_t boot_id,boot_effect;
 
 static int pc_has_intro(unsigned id)
 {
@@ -516,10 +516,18 @@ static void pc_load_art(void)
         if (ef_get_env_blob(art_keys[i],a,sizeof(*a),&n)!=sizeof(*a) ||
             n!=sizeof(*a) || !pc_art_valid(a)) memset(a,0,sizeof(*a));
     }
-    uint8_t id=0;
-    if (ef_get_env_blob(BOOT_ENV,&id,sizeof(id),&n)!=sizeof(id) || n!=sizeof(id))
-        id=2; /* Star cruise on first install. */
-    boot_id=pc_has_intro(id) ? id : 0;
+    uint8_t saved[2];
+    if (ef_get_env_blob(BOOT_ENV,saved,sizeof(saved),&n)==sizeof(saved) &&
+        n==sizeof(saved) && saved[0]<=PC_INTRO_MAX && saved[1]<PC_EFFECT_COUNT) {
+        boot_id=pc_has_intro(saved[0]) ? saved[0] : 0;
+        boot_effect=saved[1];
+    } else {
+        /* Leave the V8.2 key intact. No writes during upgrade or boot. */
+        uint8_t id=0;
+        if (ef_get_env_blob("pc_boot_v1",&id,1,&n)!=1 || n!=1) id=2;
+        boot_id=pc_has_intro(id) ? id : 0;
+        boot_effect=pc_default_effect(boot_id);
+    }
 }
 
 /* The display task is the sole writer. Keep the old RAM snapshot until
@@ -541,25 +549,27 @@ static void pc_save_art(unsigned slot,const char *pixels)
     }
 }
 
-static void pc_set_boot(unsigned id)
+static void pc_set_boot(unsigned id,unsigned effect)
 {
-    if (id==boot_id || !pc_has_intro(id)) return;
-    uint8_t next=(uint8_t)id,check=0;
+    if ((id==boot_id && effect==boot_effect) || !pc_has_intro(id) ||
+        effect>=PC_EFFECT_COUNT) return;
+    uint8_t next[2]={(uint8_t)id,(uint8_t)effect},check[2];
     size_t n=0;
-    if (ef_set_env_blob(BOOT_ENV,&next,sizeof(next))==EF_NO_ERR &&
-        ef_get_env_blob(BOOT_ENV,&check,sizeof(check),&n)==sizeof(check) &&
-        n==sizeof(check) && check==next) {
-        boot_id=next;
-        BK_LOGI(PC_TAG,"CLOCK" PC_VERSION " boot saved=%u\r\n",id);
+    if (ef_set_env_blob(BOOT_ENV,next,sizeof(next))==EF_NO_ERR &&
+        ef_get_env_blob(BOOT_ENV,check,sizeof(check),&n)==sizeof(check) &&
+        n==sizeof(check) && !memcmp(check,next,sizeof(next))) {
+        boot_id=next[0];
+        boot_effect=next[1];
+        BK_LOGI(PC_TAG,"CLOCK" PC_VERSION " boot saved=%u effect=%u\r\n",id,effect);
     } else {
         BK_LOGW(PC_TAG,"CLOCK" PC_VERSION " boot save failed\r\n");
     }
 }
 
-static void pc_show_intro(unsigned id)
+static void pc_show_intro(unsigned id,unsigned effect)
 {
-    if (!id || asleep || !pc_has_intro(id)) return;
-    pc_canvas_intro(id,id>PC_INTRO_PRESETS ? album+(id-PC_INTRO_PRESETS-1) : NULL);
+    if (!id || asleep || !pc_has_intro(id) || effect>=PC_EFFECT_COUNT) return;
+    pc_canvas_intro(id,effect,id>PC_INTRO_PRESETS ? album+(id-PC_INTRO_PRESETS-1) : NULL);
 }
 
 #define PLAN_ENV "pc_sleep_v1"
@@ -793,8 +803,8 @@ static int pc_apply_command(pc_command cmd,const pc_view *view,uint64_t rtc)
         break;
     case PC_STORE: pc_save_art(cmd.value,cmd.pixels); return 0;
     case PC_ERASE: pc_save_art(cmd.value,NULL); return 0;
-    case PC_BOOT: pc_set_boot(cmd.value); return 0;
-    case PC_INTRO: pc_show_intro(cmd.value); return 0;
+    case PC_BOOT: pc_set_boot(cmd.value,cmd.effect); return 0;
+    case PC_INTRO: pc_show_intro(cmd.value,cmd.effect); return 0;
     case PC_SCHEDULE: pc_store_plan(cmd.plan); return 0;
     case PC_POWER: asleep=!cmd.value; return 1;
     case PC_MODE:
@@ -816,7 +826,7 @@ static int pc_apply_command(pc_command cmd,const pc_view *view,uint64_t rtc)
 static void pc_report_ui(const pc_view *view,int sent)
 {
     pc_state state={
-        .boot=boot_id,.intro=view->intro,
+        .boot=boot_id,.effect=boot_effect,.intro=view->intro,
         .timer=daily.enabled,.off=pc_off_minute(daily),.wake=pc_wake_minute(daily),
         .font=options.font,.tint=options.tint,.level=options.level,
         .h12=options.h12,.blink=options.blink,.power=!asleep,
@@ -842,7 +852,7 @@ static void pc_step_intro(unsigned *pending,const pc_view *view,enum pc_status s
     }
     if (cancelled || view->revision) *pending=0;
     if (*pending && (!daily.enabled || has_time)) {
-        pc_show_intro(*pending);
+        pc_show_intro(*pending,boot_effect);
         *pending=0;
     }
 }

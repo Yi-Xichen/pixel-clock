@@ -79,7 +79,7 @@ int main(void)
     memset(body,'8',MATRIX_COUNT);
     assert(pc_pack_art(&a,body));
     for (unsigned id=1;id<=PC_INTRO_MAX;id++) {
-        pc_play_intro(&player,id,&a,start);
+        pc_play_intro(&player,id,pc_default_effect(id),&a,start);
         assert(player.intro==id && player.period_us==160000 && player.ceiling);
         pc_player_pause(&player,start);
         assert(!player.paused);
@@ -97,10 +97,41 @@ int main(void)
         assert(pc_player_read(&player,start+2560000u,&seen,&level,&frame));
         assert(!level && !player.intro && !player.period_us);
     }
-    pc_play_intro(&player,3,NULL,start);
+    static pc_player ref;
+    for (unsigned e=0;e<PC_EFFECT_COUNT;e++) {
+        unsigned count[8]={0};
+        for (unsigned i=0;i<MATRIX_COUNT;i++) {
+            unsigned step=pc_reveal_step(e,i);
+            assert(step<8);
+            count[step]++;
+        }
+        if (e==PC_DIRECT) assert(count[0]==MATRIX_COUNT);
+        else for (unsigned t=0;t<8;t++)
+            assert(e==PC_DIAGONAL ? count[t]>0 : count[t]==32);
+        for (unsigned id=1;id<=PC_INTRO_MAX;id++) {
+            pc_play_intro(&ref,id,PC_DIRECT,&a,start);
+            pc_play_intro(&player,id,e,&a,start);
+            assert(player.ceiling==ref.ceiling && player.intro==id);
+            for (unsigned t=0;t<PC_LOOP_FRAMES;t++)
+                for (unsigned i=0;i<MATRIX_COUNT;i++) {
+                    unsigned ink=ref.frames[t].ink[i];
+                    if (t<pc_reveal_step(e,i)) ink=0;
+                    assert(player.frames[t].ink[i]==ink);
+                }
+            assert(pc_player_read(&player,start+2560000u,&seen,&level,&frame));
+            assert(!player.intro && !level);
+        }
+    }
+    assert(pc_reveal_step(PC_FROM_LEFT,0)==0 && pc_reveal_step(PC_FROM_RIGHT,0)==7);
+    assert(pc_reveal_step(PC_FROM_TOP,224)==7 && pc_reveal_step(PC_FROM_BOTTOM,224)==0);
+    assert(pc_reveal_step(PC_ALTERNATE,32)==7 && pc_reveal_step(PC_EDGES,16)==7);
+    assert(pc_reveal_step(PC_DIAGONAL,255)==7);
+    pc_play_intro(&player,3,PC_EFFECT_COUNT,NULL,start);
+    assert(!player.intro);
+    pc_play_intro(&player,3,PC_SPARKLE,NULL,start);
     pc_load_preset(&player,1,4,start+10);
     pc_player_read(&player,start+4000000u,&seen,&level,&frame);
     assert(!player.intro && player.preset==5 && level);
-    puts("PASS: nine one-shot intros, centre reveal, manual interruption and return to clock");
+    puts("PASS: 90 content/effect pairs, centre reveal, manual interruption and return to clock");
     puts("PASS: clip validation, three rates, RTC wrap, late frames, static, clock exit and corner pause/resume");
 }

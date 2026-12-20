@@ -135,8 +135,14 @@ details p{margin:10px 0}
  #artControls button{padding:5px 8px}
  .swatch{width:18px;height:18px}
 }
-.bootRow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;margin:16px 0 10px}
-.bootRow select{min-width:0;background:#0d131c;font-size:16px}
+.bootChoice{display:flex;justify-content:space-between;align-items:center;margin:16px 0;gap:12px;font-size:14px}
+#bootChoice{min-width:0;width:62%;max-width:310px;background:#0d131c;font-size:16px}
+#bootName{text-align:right}
+#effects{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:10px 0 18px}
+#effects button{display:flex;flex-direction:column;background:#101620;border:1px solid var(--line);color:#b7c4d5;padding:12px 6px;font-size:14px;gap:0}
+#effects button[aria-pressed=true]{border-color:var(--mint);background:#193632;color:var(--mint)}
+#effects canvas{width:96px;max-width:100%;height:auto;margin-bottom:8px}
+.bootRow{display:grid;grid-template-columns:auto auto;justify-content:end;gap:10px;margin:14px 0 0}
 #bootHint.warn,#albumHint.warn{color:#ffba83}
 #album{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:12px 0}
 .slot{border-radius:12px;border:1px solid var(--line);background:#101620;padding:10px;min-width:0}
@@ -149,7 +155,11 @@ details p{margin:10px 0}
 .slot .eraseArt.inUse{color:var(--mint);opacity:1;font-size:12px}
 .slot .saveArt{flex:1;color:var(--mint);background:#193632;border-color:#28554a}
 @media(max-width:650px){
- .bootRow{grid-template-columns:1fr 1fr}.bootRow select{grid-column:1/-1}
+ .bootRow{display:grid;grid-template-columns:1fr 1fr}
+ #effects{grid-template-columns:1fr 1fr;gap:7px}
+ #effects button{flex-direction:row;font-size:13px;padding:13px 3px}
+ #effects canvas{width:44%;max-width:72px;margin:0 8px 0 0}
+ #bootName{font-size:12px;max-width:61%}
  #album{gap:6px}.slot{padding:6px}.slot .row{display:grid;grid-template-columns:1fr;gap:4px}
  .slot button{padding:7px 1px}.slot .load{font-size:12px}
  .load canvas{padding:2px}
@@ -202,12 +212,16 @@ details p{margin:10px 0}
  </section>
  <section class="card daily" aria-label="开机动画">
   <div class="row"><h2 data-icon="play">开机动画</h2><small id="bootName"></small></div>
+  <label class="bootChoice">动画内容<select id="bootChoice"></select></label>
+  <div id="effectPanel">
+   <h3 id="effectTitle">出场方式</h3>
+   <div id="effects" role="group" aria-labelledby="effectTitle"></div>
+  </div>
+  <p id="bootHint" role="status">选择出场方式后，可以在灯板上试播。</p>
   <div class="bootRow">
-   <select id="bootChoice" aria-label="开机动画选择"></select>
    <button id="tryBoot">灯板试播</button>
    <button id="saveBoot" class="primary">保存设置</button>
   </div>
-  <p id="bootHint" role="status">播放一遍后返回时钟。可在像素画板保存自己的图案。</p>
  </section>
  <section class="card info" aria-label="设备信息">
   <div><small data-icon="wifi">Wi-Fi 信号</small><b id="signal">—</b></div>
@@ -657,38 +671,98 @@ savePlan.onclick=async()=>{
 const bootChoice=el('bootChoice'),bootHint=el('bootHint'),albumHint=el('albumHint');
 const bootNames=['关闭',...scenes,'我的图案 1','我的图案 2','我的图案 3'];
 bootNames.forEach((name,i)=>bootChoice.add(new Option(name,String(i))));
-let bootDirty=false,bootError=false,albumData=null;
+const effectNames=['直接显示','中心展开','两侧合拢','从左向右','从右向左','从上向下','从下向上','交错拉开','斜向扫入','星点浮现'];
+let bootDirty=false,bootError=false,albumData=null,bootEffect=0;
+// Use the same eight reveal steps as the firmware, without sending frames.
+function revealStep(effect,i){
+ const x=i%32,y=i>>5;
+ switch(effect){
+  case 1:return (x<16?15-x:x-16)>>1;
+  case 2:return (x<16?x:31-x)>>1;
+  case 3:return x>>2;
+  case 4:return (31-x)>>2;
+  case 5:return y;
+  case 6:return 7-y;
+  case 7:return (y&1?31-x:x)>>2;
+  case 8:return (x+4*y)>>3;
+  case 9:{
+   const v=((i^(i>>4))*157)&255;
+   return (((v^(v>>3))*109)&255)>>5;
+  }
+  default:return 0;
+ }
+}
+function effectSample(canvas,effect,t){
+ const c=canvas.getContext('2d');
+ for(let i=0;i<256;i++){
+  c.fillStyle=revealStep(effect,i)<=t?'#65ebc5':'#293740';
+  c.fillRect(i%32*4,(i>>5)*4,3,3);
+ }
+}
+function bootMatches(s){
+ return Number(bootChoice.value)===s.boot&&bootEffect===s.effect;
+}
+function editBoot(){
+ bootDirty=!bootMatches(state);
+ bootError=false;
+ bootControls();
+}
+const effectButtons=effectNames.map((name,i)=>{
+ const button=document.createElement('button'),sample=document.createElement('canvas');
+ sample.width=128;sample.height=32;sample.setAttribute('aria-hidden','true');
+ effectSample(sample,i,3);
+ button.append(sample,name);
+ let tick;
+ button.onclick=()=>{
+  bootEffect=i;editBoot();
+  clearInterval(tick);
+  if(!i||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  let t=0;
+  effectSample(sample,i,t);
+  tick=setInterval(()=>{
+   if(++t===8||bootEffect!==i){clearInterval(tick);effectSample(sample,i,3);}
+   else effectSample(sample,i,t);
+  },160);
+ };
+ el('effects').append(button);
+ return button;
+});
 function bootControls(){
  const locked=busy||!connected;
  bootChoice.disabled=locked;
  const id=Number(bootChoice.value);
  const missing=id>6&&(!state||!(state.filled&(1<<(id-7))));
+ el('effectPanel').hidden=!id;
+ effectButtons.forEach((button,i)=>{
+  button.disabled=locked||!id;
+  button.setAttribute('aria-pressed',String(i===bootEffect));
+ });
  el('tryBoot').disabled=locked||!state||!state.power||!id||missing;
  el('saveBoot').disabled=locked||!bootDirty||missing;
  bootHint.classList.toggle('warn',bootError||missing);
  if(!state)return;
  bootHint.textContent=missing?'请先在画板保存这幅图案':bootError?'未确认保存，请重试':
   !id?'关闭后直接进入时钟。':!state.power?'当前已熄屏，唤醒后可试播。':
-  (id>6?'图案从中间展开。':'')+'试播会切换灯板画面，播放一遍后返回时钟。';
+  (bootDirty?'尚未保存。':'')+'试播一次后返回时钟，保存后下次开机生效。';
 }
 function readBoot(s){
- if(Number(bootChoice.value)===s.boot)bootDirty=bootError=false;
- if(!bootDirty)bootChoice.value=String(s.boot);
- el('bootName').textContent='当前 · '+bootNames[s.boot];
+ if(bootMatches(s))bootDirty=bootError=false;
+ if(!bootDirty){
+  bootChoice.value=String(s.boot);
+  bootEffect=s.effect;
+ }
+ el('bootName').textContent='当前 · '+bootNames[s.boot]+(s.boot?' · '+effectNames[s.effect]:'');
  for(let i=0;i<3;i++){
   const option=bootChoice.options[i+7];
   option.disabled=!(s.filled&(1<<i));
   option.textContent=bootNames[i+7]+(option.disabled?'（空）':'');
  }
 }
-bootChoice.onchange=()=>{
- bootDirty=Number(bootChoice.value)!==state.boot;
- bootError=false;
- bootControls();
-};
-el('tryBoot').onclick=()=>control('intro='+bootChoice.value);
+bootChoice.onchange=editBoot;
+const bootForm=()=>bootChoice.value+'&effect='+bootEffect;
+el('tryBoot').onclick=()=>control('intro='+bootForm());
 el('saveBoot').onclick=async()=>{
- await control('boot='+bootChoice.value);
+ await control('boot='+bootForm());
  bootError=bootDirty;
  bootControls();
 };

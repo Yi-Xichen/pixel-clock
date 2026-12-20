@@ -45,7 +45,7 @@ static void check_animation_vote(void)
 int pc_canvas_start(void){return 0;}
 void pc_canvas_clock(void){canvas_exits++;pc_player_start(&player,NULL,us);}
 void pc_canvas_preset(unsigned a,unsigned i){pc_load_preset(&player,a,i,us);}
-void pc_canvas_intro(unsigned id,const pc_art *a){pc_play_intro(&player,id,a,us);}
+void pc_canvas_intro(unsigned id,unsigned effect,const pc_art *a){pc_play_intro(&player,id,effect,a,us);}
 void pc_cancel_intro(void){if (player.intro) pc_canvas_clock();}
 void pc_canvas_pause(void){pc_player_pause(&player,us);}
 int pc_canvas_read(pc_view *v){
@@ -86,7 +86,9 @@ static void test_art(void)
     char json[800];
     assert(pc_album_json(json,sizeof(json),album) && !strcmp(json,"[\"\",\"\",\"\"]"));
     const char *bad[]={"store=","store=0","store=4","store=1abc","erase=0",
-                       "erase=4","erase=1x","boot=10","intro=-1","boot=x"};
+                       "erase=4","erase=1x","boot=10","intro=-1","boot=x",
+                       "boot=1&effect=","intro=2&effect=x","intro=3&effect=10",
+                       "boot=7&effect=1&level=1","boot=&effect=2","boot=1&effect=-1"};
     for (unsigned i=0;i<sizeof(bad)/sizeof(*bad);i++) assert(!pc_parse_command(bad[i]).field);
     memset(body+7,'0',MATRIX_COUNT);
     assert(!pc_parse_command(body).field);
@@ -115,36 +117,60 @@ static void test_art(void)
     assert(!pc_album_json(json,778,album));
     for (unsigned k=0;k<3;k++)
         for (unsigned i=0;i<MATRIX_COUNT;i++) assert(json[2+259*k+i]=='0'+(int)((i+k)%9));
+    /* V8.2 saved only the content ID. Preserve its appearance on upgrade. */
+    boot_present=1;
+    flash_boot=8;
+    pc_load_art();
+    assert(boot_id==8 && boot_effect==PC_CENTRE && art_writes==3);
+    flash_boot=5;
+    pc_load_art();
+    assert(boot_id==5 && boot_effect==PC_DIRECT && art_writes==3);
     pc_apply_command(pc_parse_command("boot=9"),&view,0);
     pc_apply_command(pc_parse_command("erase=3"),&view,0);
     assert(boot_id==9 && art_writes==4 && pc_art_valid(album+2));
     boot_id=0;
     pc_load_art();
-    assert(boot_id==9);
+    assert(boot_id==9 && boot_effect==PC_CENTRE);
+    pc_apply_command(pc_parse_command("boot=9&effect=4"),&view,0);
+    pc_apply_command(pc_parse_command("boot=9&effect=4"),&view,0);
+    boot_id=boot_effect=0;
+    pc_load_art();
+    pc_report_ui(&view,0);
+    assert(art_writes==5 && latest.boot==9 && latest.effect==PC_FROM_RIGHT);
+    pc_apply_command(pc_parse_command("intro=9&effect=3"),&view,0);
+    assert(!player.frames[0].ink[31] && player.frames[0].ink[0]==2);
+    assert(boot_effect==PC_FROM_RIGHT && art_writes==5);
+    pc_cancel_intro();
+    unsigned pending=boot_id;
+    pc_view first={0};
+    pc_step_intro(&pending,&first,PC_SYNCED,1,0);
+    assert(player.frames[0].ink[31]==6 && !player.frames[0].ink[0]);
+    pc_cancel_intro();
     pc_apply_command(pc_parse_command("intro=9"),&view,0);
     assert(pc_canvas_read(&view) && view.intro==9 && view.animated);
     pc_cancel_intro();
     pc_canvas_read(&view);
     assert(!view.ceiling && !view.intro);
     asleep=1;
-    pc_show_intro(9);
+    pc_show_intro(9,PC_CENTRE);
     assert(!player.intro);
     asleep=0;
     fail_write=1;
-    pc_set_boot(0);
+    pc_set_boot(0,PC_DIRECT);
     pc_save_art(0,NULL);
-    assert(boot_id==9 && pc_art_valid(album));
+    assert(boot_id==9 && boot_effect==PC_FROM_RIGHT && pc_art_valid(album));
     fail_write=0;
     fail_read=1;
     pc_save_art(0,NULL);
-    pc_set_boot(0);
-    assert(boot_id==9 && pc_art_valid(album));
+    pc_set_boot(0,PC_DIRECT);
+    assert(boot_id==9 && boot_effect==PC_FROM_RIGHT && pc_art_valid(album));
     fail_read=0;
-    pc_set_boot(0);
+    pc_set_boot(0,PC_DIRECT);
     pc_apply_command(pc_parse_command("erase=3"),&view,0);
     flash_slots[1].packed[12]=0xff;
     pc_load_art();
     assert(!boot_id && !album[0].version && !album[1].version && !album[2].version);
+    flash_pair[1]=255;
     flash_boot=255;
     pc_load_art();
     assert(!boot_id);

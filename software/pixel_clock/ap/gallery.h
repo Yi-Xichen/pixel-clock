@@ -34,27 +34,53 @@ static inline void pc_load_preset(pc_player *p,unsigned animated,unsigned index,
 #error "Keep boot IDs stable when changing the preset gallery"
 #endif
 
-/* A single pass through the existing player, never a blocking delay. For
- * saved art, reveal from the centre then hold the complete picture. */
-static inline void pc_play_intro(pc_player *p,unsigned id,const pc_art *art,uint64_t now)
+/* First visible frame in a 32x8 reveal. Once visible a pixel stays
+ * visible. Scatter uses a fixed permutation so each step adds 32 pixels. */
+static inline unsigned pc_reveal_step(unsigned effect,unsigned i)
 {
-    if (!id || id>PC_INTRO_MAX) return;
+    unsigned x=i%MATRIX_WIDTH, y=i/MATRIX_WIDTH;
+    switch (effect) {
+    case PC_CENTRE: return (x<16 ? 15-x : x-16)/2;
+    case PC_EDGES: return (x<16 ? x : 31-x)/2;
+    case PC_FROM_LEFT: return x/4;
+    case PC_FROM_RIGHT: return (31-x)/4;
+    case PC_FROM_TOP: return y;
+    case PC_FROM_BOTTOM: return 7-y;
+    case PC_ALTERNATE: return (y&1 ? 31-x : x)/4;
+    case PC_DIAGONAL: return (x+4*y)/8;
+    case PC_SPARKLE: {
+        unsigned v=((i^(i>>4))*157u)&255u;
+        v=((v^(v>>3))*109u)&255u;
+        return v>>5;
+    }
+    default: return 0;
+    }
+}
+
+/* Mask only the private player frames, after computing the original
+ * brightness ceiling. Later frames and normal gallery playback stay intact. */
+static inline void pc_play_intro(pc_player *p,unsigned id,unsigned effect,
+                                 const pc_art *art,uint64_t now)
+{
+    if (!id || id>PC_INTRO_MAX || effect>=PC_EFFECT_COUNT) return;
     if (id<=PC_PRESETS) {
         pc_load_preset(p,1,id-1,now);
     } else {
         if (!art || !pc_art_valid(art)) return;
         pc_player_start(p,NULL,now);
-        for (unsigned t=0;t<PC_LOOP_FRAMES;t++) {
-            unsigned radius=(t+1)*2;
-            for (unsigned i=0;i<MATRIX_COUNT;i++) {
-                unsigned x=i%MATRIX_WIDTH;
-                unsigned distance=x<16 ? 16-x : x-15;
-                p->frames[t].ink[i]=(uint8_t)(distance<=radius ? pc_ink_at(art,i) : 0);
-            }
-        }
+        for (unsigned i=0;i<MATRIX_COUNT;i++)
+            p->frames[0].ink[i]=(uint8_t)pc_ink_at(art,i);
+        for (unsigned t=1;t<PC_LOOP_FRAMES;t++) p->frames[t]=p->frames[0];
         uint32_t palette[PC_INK_COUNT];
-        p->ceiling=pc_frame_palette(&p->frames[PC_LOOP_FRAMES-1],100,palette);
+        p->ceiling=pc_frame_palette(&p->frames[0],100,palette);
         p->period_us=160000u;
     }
-    if (p->ceiling) p->intro=id;
+    if (!p->ceiling) return;
+    if (effect!=PC_DIRECT) {
+        for (unsigned i=0;i<MATRIX_COUNT;i++) {
+            unsigned step=pc_reveal_step(effect,i);
+            for (unsigned t=0;t<step;t++) p->frames[t].ink[i]=0;
+        }
+    }
+    p->intro=id;
 }
