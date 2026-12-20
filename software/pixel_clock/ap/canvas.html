@@ -4,14 +4,40 @@
 <title>像素画板 · 桌面时钟</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#efece5;color:#23271f;font:16px/1.5 system-ui,sans-serif}main{max-width:800px;margin:0 auto;padding:clamp(22px,5vw,54px) clamp(14px,4vw,36px)}
-header{display:flex;align-items:baseline;justify-content:space-between;border-bottom:2px solid #323a30;padding-bottom:12px}h1{margin:0;font-size:clamp(26px,5vw,42px);letter-spacing:-.045em}header span{font:600 14px monospace}.board{margin:22px 0 8px;background:#202721;border-radius:9px;padding:clamp(6px,2vw,15px);box-shadow:0 3px 0 #babdb0}canvas{display:block;width:100%;aspect-ratio:4;touch-action:none;cursor:crosshair}p{margin:8px 0;color:#4e594d;font-size:14px}h2{font-size:15px;margin:22px 0 8px}.tools,.actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}button{font:inherit;cursor:pointer;background:#fffdf7;border:1px solid #aaa99f;border-radius:7px;padding:9px 13px;color:inherit}button[aria-pressed=true]{outline:2px solid #202721;outline-offset:2px}.ink{width:34px;height:34px;padding:0;border-radius:50%;border:2px solid #faf9f4}.actions{border-top:1px solid #c3c5b9;margin-top:22px;padding-top:16px}.primary{background:#194f3c;color:white;border-color:#194f3c;font-weight:650}.text{background:transparent;border-color:transparent;text-decoration:underline}button:disabled{opacity:.55}#notice{min-height:1.5em}button:focus-visible,canvas:focus-visible{outline:3px solid #296ed5;outline-offset:3px}
+header{display:flex;align-items:baseline;justify-content:space-between;border-bottom:2px solid #323a30;padding-bottom:12px}h1{margin:0;font-size:clamp(26px,5vw,42px);letter-spacing:-.045em}header span{font:600 14px monospace}.board{margin:22px 0 8px;background:#202721;border-radius:9px;padding:clamp(6px,2vw,15px);box-shadow:0 3px 0 #babdb0}canvas{display:block;width:100%;aspect-ratio:4}#grid{touch-action:none;cursor:crosshair}p{margin:8px 0;color:#4e594d;font-size:14px}h2{font-size:15px;margin:22px 0 8px}.tools,.actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}button{font:inherit;cursor:pointer;background:#fffdf7;border:1px solid #aaa99f;border-radius:7px;padding:9px 13px;color:inherit}button[aria-pressed=true]{outline:2px solid #202721;outline-offset:2px}.ink{width:34px;height:34px;padding:0;border-radius:50%;border:2px solid #faf9f4}.actions{border-top:1px solid #c3c5b9;margin-top:22px;padding-top:16px}.primary{background:#194f3c;color:white;border-color:#194f3c;font-weight:650}.text{background:transparent;border-color:transparent;text-decoration:underline}button:disabled{opacity:.55}#notice{min-height:1.5em}button:focus-visible,canvas:focus-visible{outline:3px solid #296ed5;outline-offset:3px}
+section{margin-top:18px;border-top:1px solid #c3c5b9}
+.section-title{display:flex;align-items:center;justify-content:space-between;margin:8px 0}
+.section-title h2{margin:0}
+#restore{font-size:14px;color:#194f3c;padding:8px 0}
+#presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.preset{padding:6px;font-size:14px;font-weight:550;line-height:1.4}
+.preset canvas{background:#202721;border-radius:4px;padding:4px;margin-bottom:5px;aspect-ratio:auto}
+.preset[aria-pressed=true]{border-color:#194f3c;background:#ddeddf;color:#194f3c;outline-color:#194f3c}
+@media(max-width:560px){
+  #presets{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .actions{margin-top:16px;padding-top:14px;gap:5px}
+  .actions button{font-size:15px;padding:10px 7px}
+  .actions .text{margin-left:auto;padding-inline:2px}
+  .tools{display:grid;grid-template-columns:auto repeat(8,1fr);gap:7px}
+  .ink{width:100%;height:auto;aspect-ratio:1;max-width:40px}
+  #erase{font-size:14px;padding:7px 5px}
+  h2{margin-top:14px}
+}
+@media(max-width:370px){
+  .tools{grid-template-columns:repeat(8,1fr)}
+  #erase{grid-column:1/4;grid-row:2}
+}
 </style>
 <main><header><h1>像素画板</h1><span>32 × 8</span></header>
 <div class="board"><canvas id="grid" width="768" height="192" tabindex="0" aria-label="像素画板。方向键移动，空格绘制。"></canvas></div>
 <p>点按或拖动绘制。左上角对应灯板第一颗灯。</p>
 <h2>画笔</h2><div class="tools" id="tools"><button id="erase" type="button">橡皮擦</button></div>
 <div class="actions"><button class="primary" id="send">显示到灯板</button><button id="clock">返回时钟</button><button class="text" id="clear">清空画布</button></div>
-<p id="notice" role="status">点击「显示到灯板」发送整幅画。</p></main>
+<p id="notice" role="status">点击「显示到灯板」发送整幅画。</p>
+<section aria-labelledby="preset-title">
+  <div class="section-title"><h2 id="preset-title">预设图案</h2><button id="restore" class="text" disabled>恢复草稿</button></div>
+  <div id="presets"></div>
+</section></main>
 <script>
 'use strict';
 const el=id=>document.getElementById(id);
@@ -31,11 +57,111 @@ for(let i=1;i<colors.length;i++){
   el('tools').appendChild(b);
 }
 choose(1);
+function draw(target,data,step,gap){
+  target.clearRect(0,0,step*32,step*8);
+  data.forEach((val,i)=>{
+    target.fillStyle=colors[val];
+    target.fillRect((i%32)*step+gap,Math.floor(i/32)*step+gap,step-2*gap,step-2*gap);
+  });
+}
 function render(){
-  ctx.clearRect(0,0,768,192);
-  cells.forEach((val,i)=>{ctx.fillStyle=colors[val];ctx.fillRect((i%32)*24+2,Math.floor(i/32)*24+2,20,20);});
+  draw(ctx,cells,24,2);
   if(keyboard){ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.strokeRect(cursor[0]*24+1,cursor[1]*24+1,22,22);}
 }
+const presets=[
+  ['怦然心动',
+    '00000000000011100111000000000000'+
+    '00000050000118111111100005000000'+
+    '00000050000181111111100005000000'+
+    '00050050000111111111100005005000'+
+    '55505505550011111111005550550555'+
+    '00000005000001111110000050000000'+
+    '00000005000000111100000050000000'+
+    '00000000000000011000000000000000'],
+  ['云上彩虹',
+    '00000000000000111100000000030000'+
+    '00030000800011222211000000333000'+
+    '00333000000122333322100800030000'+
+    '00030000001233444433210000000000'+
+    '00000888012344555544321088800008'+
+    '00088888883455666655438888888000'+
+    '00888888888566777766588888888800'+
+    '00055555555677000077655555555000'],
+  ['星际火箭',
+    '00030000000011000000000000000000'+
+    '00333000000118888800005000077700'+
+    '00030002220088558811000000776770'+
+    '00000223333888668811100007667775'+
+    '00012233333888668811100000775550'+
+    '00000002220088558811030005556600'+
+    '50000000000118888800333050066000'+
+    '00000008000011000000030000000003'],
+  ['海底漫游',
+    '00000000000500000000005000000000'+
+    '00000001100000005000000000000000'+
+    '05010022220000000000000660000050'+
+    '40011222282005000000005555006000'+
+    '40401222222200000050058555566040'+
+    '44410022220000000000555555560440'+
+    '04000001100000000000005555006044'+
+    '04003300000300330030000660303040'],
+  ['音乐频谱',
+    '00000000000000001000000000000000'+
+    '00000000100000001000000010000000'+
+    '00002000200000202000000020000000'+
+    '00003000303000303000300030300000'+
+    '00404000404040404040400040400000'+
+    '00505050505050505050505050505000'+
+    '60606060606060606060606060606060'+
+    '70707070707070707070707070707070'],
+  ['HELLO',
+    '01000102222203000004000000555000'+
+    '01000102000003000004000005000500'+
+    '01000102000003000004000005000500'+
+    '01111102222003000004000005000500'+
+    '01000102000003000004000005000500'+
+    '01000102000003000004000005000500'+
+    '01000102222203333304444400555000'+
+    '00000000000000000000000000000000'],
+];
+let draft=null,selected=null;
+function selectPreset(next){
+  if(selected)selected.setAttribute('aria-pressed','false');
+  selected=next;
+  if(selected)selected.setAttribute('aria-pressed','true');
+}
+function replaceDrawing(data,button,message){
+  cells.set(data);
+  selectPreset(button);
+  last=null;
+  edits++;
+  render();
+  el('restore').disabled=!draft;
+  el('notice').textContent=message;
+}
+for(const [name,pixels] of presets){
+  const data=Uint8Array.from(pixels,Number);
+  const button=document.createElement('button'), preview=document.createElement('canvas');
+  button.type='button';
+  button.className='preset';
+  button.setAttribute('aria-pressed','false');
+  preview.width=256;
+  preview.height=64;
+  preview.setAttribute('aria-hidden','true');
+  draw(preview.getContext('2d'),data,8,0.5);
+  button.append(preview,name);
+  button.onclick=()=>{
+    if(!selected && (cells.some(Boolean) || !draft))draft=cells.slice();
+    replaceDrawing(data,button,'已载入「'+name+'」，可继续绘制或显示到灯板。');
+  };
+  el('presets').appendChild(button);
+}
+el('restore').onclick=()=>{
+  if(!draft)return;
+  const saved=draft;
+  draft=null;
+  replaceDrawing(saved,null,'已恢复草稿，尚未发送。');
+};
 function point(e){
   const r=grid.getBoundingClientRect();
   const x=Math.floor((e.clientX-r.left)*32/r.width), y=Math.floor((e.clientY-r.top)*8/r.height);
@@ -48,6 +174,7 @@ function paint(to){
     const x=Math.round(from[0]+dx*i/n),y=Math.round(from[1]+dy*i/n);
     cells[y*32+x]=pen;
   }
+  selectPreset(null);
   edits++; last=to; render(); el('notice').textContent='画布有待发送的修改。';
 }
 grid.onpointerdown=e=>{
@@ -64,7 +191,10 @@ grid.onkeydown=e=>{
   else{const [x,y]=moves[e.key];cursor=[Math.max(0,Math.min(31,cursor[0]+x)),Math.max(0,Math.min(7,cursor[1]+y))];render();}
 };
 grid.onblur=()=>{keyboard=false;render();};
-el('clear').onclick=()=>{cells.fill(0);edits++;render();el('notice').textContent='画布已清空，点击「显示到灯板」可熄灭像素。';};
+el('clear').onclick=()=>{
+  if(!selected && cells.some(Boolean))draft=cells.slice();
+  replaceDrawing(new Uint8Array(256),null,'画布已清空，点击「显示到灯板」可熄灭像素。');
+};
 async function submit(clock){
   const version=edits;
   el('send').disabled=el('clock').disabled=true;

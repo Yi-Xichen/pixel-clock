@@ -384,7 +384,7 @@ static int pc_display(pc_timing *mode, int *voted)
 static void pc_worker(void *arg)
 {
     (void)arg;
-    BK_LOGI(PC_TAG,"CLOCK6.1 START P25 continuous 32x8 GRB limit=%u budget=%u canvas_max=%u\r\n",
+    BK_LOGI(PC_TAG,"CLOCK6.2 START P25 continuous 32x8 GRB limit=%u budget=%u canvas_max=%u\r\n",
             MATRIX_MAX_LEVEL,MATRIX_BUDGET,PC_CANVAS_MAX_SUM);
     pc_timing mode={0};
     int voted=0;
