@@ -268,6 +268,46 @@ static void check_timing(pc_timing *mode)
     assert(led_stats.tx==frames);
 }
 
+/* The board reported peaks around 17.9 us in the four-corner test.
+ * Inject stalls on primary frames and on their corrections. */
+static void check_long_stalls(pc_timing *mode)
+{
+    pc_drawing corners={0};
+    corners.ink[0]=corners.ink[31]=corners.ink[224]=corners.ink[255]=4;
+    unsigned start=frames,replayed=led_stats.replayed;
+    unsigned skipped=led_stats.skipped;
+    assert(!led_stats.long_frames && !led_stats.tail_long);
+    extra_ns=17900;
+    led_stats.holdoff=8;
+    stalls=1;
+    assert(!pc_present(mode,&corners) && frames==start+2 && !stalls);
+    assert(led_stats.long_frames==1 && !led_stats.long_replays && !led_stats.tail_long);
+    assert(led_stats.skipped==skipped && led_stats.holdoff==7);
+    uint32_t expected[MATRIX_COUNT];
+    memcpy(expected,wire,sizeof(wire));
+
+    /* The first replay also stalls. One clean rescue is allowed. */
+    stalls=2;
+    assert(!pc_present(mode,&corners) && frames==start+5 && !stalls);
+    assert(led_stats.long_frames==3 && led_stats.long_replays==1);
+    assert(led_stats.second_replays==1 && !led_stats.tail_long && led_stats.second_wait==8);
+    /* A burst cannot trigger three sends on every refresh. */
+    for (unsigned i=0;i<7;i++) {
+        stalls=2;
+        assert(!pc_present(mode,&corners) && !stalls);
+        assert(led_stats.tail_long==i+1 && led_stats.second_replays==1);
+    }
+    assert(frames==start+19 && led_stats.second_wait==1);
+    stalls=3;
+    assert(!pc_present(mode,&corners) && !stalls && frames==start+22);
+    assert(led_stats.tail_long==8 && led_stats.second_replays==2);
+    assert(led_stats.long_frames==20 && led_stats.long_replays==10);
+    assert(led_stats.replayed==replayed+12 && led_stats.skipped==skipped);
+    assert(!memcmp(expected,wire,sizeof(wire)) && !mask && !test_trace && !test_ctrl);
+    assert(!pc_present(mode,&corners) && frames==start+23);
+    assert(led_stats.tx==frames);
+}
+
 static void check_blink(void)
 {
     uint32_t even[MATRIX_COUNT],odd[MATRIX_COUNT];
@@ -348,6 +388,7 @@ int main(void)
     assert(!pc_present(&mode,NULL));
     for (unsigned i=0;i<MATRIX_COUNT;i++) assert(wire[i]==0);
     check_timing(&mode);
+    check_long_stalls(&mode);
     freeze=1;
     assert(pc_present(&mode,NULL)==-10 && !mask);
     freeze=0; slow=1;
@@ -363,5 +404,5 @@ int main(void)
     assert(!test_ctrl && !test_trace);
     assert(panel.brightness==50 && frames>=before+3 && !strcmp(pc_bad_stage,"send"));
     assert(!pc_release(&voted)&&!boost&&requests==releases);
-    puts("PASS: 80640 blink pairs, keys, settings, post-IRQ delay, SysTick, DWT wrap, 310 ns stall, RTC fallback, bounded replay, animation boost and fault stop");
+    puts("PASS: 80640 blink pairs, keys, settings, post-IRQ delay, SysTick, DWT wrap, 310 ns jitter, 17.9 us stalls, RTC fallback, bounded replay, animation boost and fault stop");
 }

@@ -162,6 +162,7 @@ static struct {
     unsigned post,probed,spikes,peak_ns,peak_pixel;
     unsigned systick_period,cycles,unavailable,invalid,drift,reference_us;
     unsigned holdoff,skipped;
+    unsigned long_frames,long_replays,second_replays,second_wait,tail_long;
     uint64_t next_log;
 } led_stats;
 
@@ -301,6 +302,11 @@ static int pc_stream(pc_timing mode,pc_window *window)
     return 0;
 }
 
+/* One nominal WS2812 bit time. Classify the whole pixel's excess,
+ * not the width or the voltage of any individual pulse. */
+#define PC_LONG_NS 1250u
+enum { PC_NORMAL=0, PC_JITTER, PC_LONG_DELAY };
+
 /* Unsigned subtraction handles CYCCNT wrap. The SysTick down-counter
  * reloads at its own period. Reject stopped, coarse or inconsistent
  * samples before computing the peak against the other 255 pixels. */
@@ -335,9 +341,9 @@ static unsigned pc_pixel_delay(const pc_window *w,unsigned elapsed_us)
         led_stats.peak_pixel=pos;
     }
     /* This is a timing heuristic, not a measurement of the DIN voltage. */
-    if (excess<250u) return 0;
+    if (excess<250u) return PC_NORMAL;
     ++led_stats.spikes;
-    return 1;
+    return excess>=PC_LONG_NS ? PC_LONG_DELAY : PC_JITTER;
 invalid:
     ++led_stats.invalid;
     return 0;
@@ -367,7 +373,7 @@ static int pc_present(pc_timing *mode,const pc_drawing *drawing)
                 wire[i]=(wire[i]<<8)|((wire[i]>>16)&0xff00u);
     } else matrix_encode(&panel,wire);
     int rc=-10;
-    unsigned replay=0,good=0;
+    unsigned replay=0,good=0,last_long=0;
     for (unsigned attempt=0;attempt<5;attempt++) {
         if (attempt) ++retries;
         rtos_delay_milliseconds(2); /* reset/latch also before restarting at LED 1 */
@@ -393,6 +399,12 @@ static int pc_present(pc_timing *mode,const pc_drawing *drawing)
         ++led_stats.tx;
         led_stats.last_us=(unsigned)elapsed;
         if (replay) ++led_stats.replayed;
+        if (replay==2) {
+            ++led_stats.second_replays;
+            led_stats.second_wait=8;
+        } else if (!replay && led_stats.second_wait) {
+            --led_stats.second_wait;
+        }
         if (after>=window.end && after-window.end>=300u) ++led_stats.post;
         /* Calibration windows run with interrupts enabled. Avoid comparing
          * one potentially preempted sample directly to the protected run. */
@@ -402,23 +414,35 @@ static int pc_present(pc_timing *mode,const pc_drawing *drawing)
         if (outlier) ++led_stats.outliers;
         unsigned spike=pc_pixel_delay(&window,led_stats.last_us);
         unsigned drift=!outlier && pc_frame_drift(led_stats.last_us);
-        /* Persistent fine-scale jitter can otherwise double every update.
-         * If even the correction has a spike, watch the next eight primary
-         * frames without acting on spikes alone. Keep both RTC guards. */
+        last_long=(spike==PC_LONG_DELAY);
+        if (last_long) {
+            ++led_stats.long_frames;
+            if (replay) ++led_stats.long_replays;
+        }
+        /* Only small spikes may be skipped. Never let the eight-update
+         * holdoff suppress the first correction of a long stall. */
         if (replay && spike) led_stats.holdoff=8;
         if (!replay && led_stats.holdoff) {
             --led_stats.holdoff;
-            if (spike && !outlier && !drift) {
+            if (spike==PC_JITTER && !outlier && !drift) {
                 ++led_stats.skipped;
                 return 0;
             }
         }
         if (!outlier && !spike && !drift) return 0;
-        /* At most one extra frame, with a new reset gap and timing check. */
-        if (replay || attempt==4) return 0;
-        replay=1;
+        /* If the correction itself has a long stall, allow one rescue
+         * frame, at most once per eight primary updates. Reuse the same
+         * encoded pixels, latch gap, preflight and five-attempt limit. */
+        if (attempt==4 || replay==2 ||
+            (replay && (!last_long || led_stats.second_wait))) {
+            led_stats.tail_long+=last_long;
+            return 0;
+        }
+        ++replay;
         rc=-14;
     }
+    /* Preflight can exhaust the remaining attempts before a resend. */
+    led_stats.tail_long+=last_long;
     return rc;
 }
 
@@ -447,14 +471,16 @@ static void pc_led_report(uint64_t now)
     if (!led_stats.next_log) led_stats.next_log=now+10000000u;
     if (now<led_stats.next_log) return;
     led_stats.next_log=now+60000000u;
-    BK_LOGI(PC_TAG,"CLOCK7.3 LED tx=%u reject=%u outlier=%u replay=%u slot_ns=%u frame_us=%u\r\n",
+    BK_LOGI(PC_TAG,"CLOCK7.3.1 LED tx=%u reject=%u outlier=%u replay=%u slot_ns=%u frame_us=%u\r\n",
             led_stats.tx,led_stats.rejected,led_stats.outliers,led_stats.replayed,
             led_stats.slot,led_stats.last_us);
-    BK_LOGI(PC_TAG,"CLOCK7.3 TIMING post=%u probe=%u spike=%u peak_ns=%u index=%u\r\n",
+    BK_LOGI(PC_TAG,"CLOCK7.3.1 TIMING post=%u probe=%u spike=%u peak_ns=%u index=%u\r\n",
             led_stats.post,led_stats.probed,led_stats.spikes,led_stats.peak_ns,led_stats.peak_pixel);
-    BK_LOGI(PC_TAG,"CLOCK7.3 TIMER period=%u dwt=%u unavailable=%u invalid=%u drift=%u skipped=%u\r\n",
+    BK_LOGI(PC_TAG,"CLOCK7.3.1 TIMER period=%u dwt=%u unavailable=%u invalid=%u drift=%u skipped=%u\r\n",
             led_stats.systick_period,led_stats.cycles,led_stats.unavailable,
             led_stats.invalid,led_stats.drift,led_stats.skipped);
+    BK_LOGI(PC_TAG,"CLOCK7.3.1 RECOVERY long=%u replay_long=%u second=%u tail_long=%u\r\n",
+            led_stats.long_frames,led_stats.long_replays,led_stats.second_replays,led_stats.tail_long);
     led_stats.peak_ns=led_stats.peak_pixel=0;
 }
 
@@ -631,7 +657,7 @@ static int pc_display(pc_timing *mode, int *voted)
         unsigned was_paused=view.paused;
         int image_changed=pc_canvas_read(&view);
         if (view.animated && view.paused!=was_paused)
-            BK_LOGI(PC_TAG,"CLOCK7.3 ANIM paused=%u tx=%u\r\n",view.paused,led_stats.tx);
+            BK_LOGI(PC_TAG,"CLOCK7.3.1 ANIM paused=%u tx=%u\r\n",view.paused,led_stats.tx);
         if (revision!=view.revision) date_mode=rotation=0;
         int show_image=view.ceiling && status!=PC_SETUP;
         unsigned level=__atomic_load_n(&brightness,__ATOMIC_RELAXED);
@@ -690,12 +716,12 @@ static int pc_check_iram(void)
     for (unsigned i=0;i<sizeof(entries)/sizeof(entries[0]);i++) {
         uintptr_t address=entries[i] & ~(uintptr_t)1;
         if (address<start || address>=end) {
-            BK_LOGE(PC_TAG,"CLOCK7.3 IRAM mismatch entry=%u addr=0x%x range=0x%x..0x%x\r\n",
+            BK_LOGE(PC_TAG,"CLOCK7.3.1 IRAM mismatch entry=%u addr=0x%x range=0x%x..0x%x\r\n",
                     i,(unsigned)address,(unsigned)start,(unsigned)end);
             return -26;
         }
     }
-    BK_LOGI(PC_TAG,"CLOCK7.3 IRAM OK fast=0x%x\r\n",(unsigned)entries[0]);
+    BK_LOGI(PC_TAG,"CLOCK7.3.1 IRAM OK fast=0x%x\r\n",(unsigned)entries[0]);
     return 0;
 }
 #endif
@@ -703,7 +729,7 @@ static int pc_check_iram(void)
 static void pc_worker(void *arg)
 {
     (void)arg;
-    BK_LOGI(PC_TAG,"CLOCK7.3 START P25 continuous 32x8 GRB limit=%u budget=%u canvas_max=%u\r\n",
+    BK_LOGI(PC_TAG,"CLOCK7.3.1 START P25 continuous 32x8 GRB limit=%u budget=%u canvas_max=%u\r\n",
             MATRIX_MAX_LEVEL,MATRIX_BUDGET,PC_CANVAS_MAX_SUM);
     pc_timing mode={0};
     int voted=0;
