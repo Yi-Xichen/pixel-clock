@@ -6,9 +6,9 @@
 #define BK_LOGE(tag,...) printf(__VA_ARGS__)
 #define BK_LOGI(tag,...) printf(__VA_ARGS__)
 enum {BK_OK=0,GPIO_25=25,GPIO_OUTPUT_ENABLE,GPIO_PULL_DISABLE,GPIO_SECOND_FUNC_DISABLE,PM_DEV_ID_GPIO,PM_CPU_FRQ_320M,PM_CPU_FRQ_DEFAULT};
-enum {GPIO_22=22,GPIO_23=23,GPIO_INPUT_ENABLE=2,GPIO_PULL_UP_EN=2,BK_ERR_GPIOS_MAP_NONE=-99};
-static int key_level=1, font_key_level=1, key_configs;
-int bk_gpio_get_input(int pin){assert(pin==22 || pin==23);return pin==22 ? key_level : font_key_level;}
+enum {GPIO_22=22,GPIO_23=23,GPIO_24=24,GPIO_INPUT_ENABLE=2,GPIO_PULL_UP_EN=2,BK_ERR_GPIOS_MAP_NONE=-99};
+static int key_level=1, font_key_level=1, light_key_level=1, key_configs;
+int bk_gpio_get_input(int pin){assert(pin==22 || pin==23 || pin==24);return pin==22 ? key_level : pin==23 ? font_key_level : light_key_level;}
 typedef int bk_err_t;
 typedef void *beken_thread_t;
 typedef struct {int io_mode,pull_mode,func_mode;} gpio_config_t;
@@ -32,9 +32,9 @@ static void pc_restore(uint32_t saved){
 static void pc_write(uint32_t w){fake_reg=w;}
 int bk_gpio_driver_init(void){return 0;}
 void bk_init(void){}
-int gpio_dev_unmap(int pin){assert(pin==25 || pin==22 || pin==23);return 0;}
+int gpio_dev_unmap(int pin){assert(pin==25 || pin==22 || pin==23 || pin==24);return 0;}
 int bk_gpio_set_config(int pin,gpio_config_t *cfg){
-    if(pin==22 || pin==23){
+    if(pin==22 || pin==23 || pin==24){
         assert(cfg->io_mode==GPIO_INPUT_ENABLE&&cfg->pull_mode==GPIO_PULL_UP_EN);
         assert(cfg->func_mode==GPIO_SECOND_FUNC_DISABLE);
         key_configs++;
@@ -70,3 +70,20 @@ static void pc_fast(uint32_t word,uint32_t hi,uint32_t lo,unsigned spin){
 #define pc_pad4 pc_fast
 #define pc_pad8 pc_fast
 #define pc_spin pc_fast
+
+#define EF_NO_ERR 0
+static unsigned char stored[4];
+static unsigned writes;
+static size_t ef_get_env_blob(const char *name,void *buf,size_t n,size_t *size)
+{
+    assert(!strcmp(name,"pc_ui_v1") && n==sizeof(stored));
+    memcpy(buf,stored,n);
+    return *size=n;
+}
+static int ef_set_env_blob(const char *name,const void *buf,size_t n)
+{
+    assert(!mask && !strcmp(name,"pc_ui_v1") && n==sizeof(stored));
+    memcpy(stored,buf,n);
+    writes++;
+    return EF_NO_ERR;
+}

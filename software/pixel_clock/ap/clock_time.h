@@ -6,13 +6,34 @@
 #define PC_UNSYNCED 86400u
 #define PC_ZONE_MS (8u * 3600000u)
 
-/* The published value is (offset + 1) so zero means no valid sample.
- * Keep the whole snapshot in one aligned word across the two AP cores. */
-static inline unsigned pc_local_seconds(uint32_t sample, uint64_t rtc_us)
+/* Offset from the RTC to UTC+8 milliseconds since 1900, plus one.
+ * Keep the day as well as time so a disconnected clock can cross midnight. */
+static inline unsigned pc_local_seconds(uint64_t sample,uint64_t rtc_us)
 {
     if (!sample) return PC_UNSYNCED;
-    uint32_t ms=(uint32_t)((rtc_us/1000u)%PC_DAY_MS);
-    return ((ms+sample-1u)%PC_DAY_MS)/1000u;
+    return (unsigned)(((rtc_us/1000u+sample-1u)%PC_DAY_MS)/1000u);
+}
+
+/* MMDD as an integer. Zero means no NTP sample yet. */
+static inline unsigned pc_month_day(uint64_t sample,uint64_t rtc_us)
+{
+    if (!sample) return 0;
+    unsigned day=(unsigned)((rtc_us/1000u+sample-1u)/PC_DAY_MS);
+    static const uint8_t lengths[]={31,28,31,30,31,30,31,31,30,31,30,31};
+    unsigned year=1900;
+    for (;;) {
+        unsigned leap=year%4==0 && (year%100!=0 || year%400==0);
+        if (day<365+leap) {
+            for (unsigned m=0;m<12;m++) {
+                unsigned n=lengths[m]+(m==1 && leap);
+                if (day<n) return 100*(m+1)+day+1;
+                day-=n;
+            }
+            return 0;
+        }
+        day-=365+leap;
+        year++;
+    }
 }
 
 static inline uint32_t pc_read32(const uint8_t *p)
@@ -37,7 +58,7 @@ static inline void pc_ntp_request(uint8_t packet[48], uint64_t rtc_us)
 
 /* SNTP, mode 4. The socket is connected to the selected server on UDP/123.
  * Reject unsynchronised servers, rate-limit replies, stale or slow packets. */
-static inline uint32_t pc_ntp_sample(const uint8_t *reply, int len,
+static inline uint64_t pc_ntp_sample(const uint8_t *reply, int len,
                                      const uint8_t request[48],
                                      uint64_t sent, uint64_t received)
 {
@@ -51,9 +72,9 @@ static inline uint32_t pc_ntp_sample(const uint8_t *reply, int len,
     if (!sec && !fraction) return 0;
     /* Unfold NTP era 1 after the 2036 rollover. Midnight is UTC. */
     if (sec<0x80000000u) sec+=1ULL<<32;
-    uint32_t ms=(uint32_t)(sec%86400u)*1000u+
+    uint64_t ms=sec*1000u+
                 (uint32_t)(((uint64_t)fraction*1000u)>>32);
     ms+=PC_ZONE_MS+(uint32_t)((received-sent)/2000u);
-    return 1u+(ms+PC_DAY_MS-(uint32_t)((received/1000u)%PC_DAY_MS))%PC_DAY_MS;
+    return ms>=received/1000u ? ms-received/1000u+1u : 0;
 }
 #endif

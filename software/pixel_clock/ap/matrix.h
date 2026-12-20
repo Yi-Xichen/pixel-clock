@@ -128,21 +128,25 @@ static inline void matrix_wide_digit(matrix_t *m, unsigned x, unsigned n)
     }
 }
 
-static inline void matrix_clock(matrix_t *m, unsigned seconds, clock_font font)
+static inline void matrix_pair(matrix_t *m,unsigned left,unsigned right,clock_font font)
 {
-    unsigned h=(seconds/3600u)%24u, minute=(seconds/60u)%60u;
     matrix_clear(m);
     if (font==FONT_WIDE) {
-        matrix_wide_digit(m,1,h/10);
-        matrix_wide_digit(m,8,h%10);
-        matrix_wide_digit(m,18,minute/10);
-        matrix_wide_digit(m,25,minute%10);
+        matrix_wide_digit(m,1,left/10);
+        matrix_wide_digit(m,8,left%10);
+        matrix_wide_digit(m,18,right/10);
+        matrix_wide_digit(m,25,right%10);
     } else {
-        matrix_digit(m,2,h/10);
-        matrix_digit(m,8,h%10);
-        matrix_digit(m,19,minute/10);
-        matrix_digit(m,25,minute%10);
+        matrix_digit(m,2,left/10);
+        matrix_digit(m,8,left%10);
+        matrix_digit(m,19,right/10);
+        matrix_digit(m,25,right%10);
     }
+}
+
+static inline void matrix_clock(matrix_t *m, unsigned seconds, clock_font font)
+{
+    matrix_pair(m,(seconds/3600u)%24u,(seconds/60u)%60u,font);
     if (!(seconds & 1u)) {
         for (unsigned x=15; x<=16; ++x) {
             set_pixel(m,x,2,4,1,0);

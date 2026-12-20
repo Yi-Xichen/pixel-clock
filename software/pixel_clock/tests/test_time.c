@@ -18,7 +18,7 @@ int main(void)
     uint32_t t=3976214400u+16u*3600u-1u;
     pc_put32(resp+40,t);
     pc_put32(resp+44,0x80000000u);
-    uint32_t sample=pc_ntp_sample(resp,48,req,sent,received);
+    uint64_t sample=pc_ntp_sample(resp,48,req,sent,received);
     assert(sample && pc_local_seconds(sample,received)==86399);
     assert(pc_local_seconds(sample,received+449999)==86399);
     assert(pc_local_seconds(sample,received+450000)==0);
@@ -44,5 +44,26 @@ int main(void)
     pc_put32(resp+40,1);
     sample=pc_ntp_sample(resp,48,req,sent,received);
     assert(pc_local_seconds(sample,received)==((1ULL<<32)+1+8*3600)%86400);
+    assert(!pc_month_day(0,received));
+    pc_put32(resp+40,4007721599u); /* 2026-12-31 UTC 15:59:59 */
+    sample=pc_ntp_sample(resp,48,req,sent,received);
+    assert(pc_month_day(sample,received)==1231);
+    assert(pc_month_day(sample,received+950000)==101);
+    pc_put32(resp+40,4044355199u); /* 2028-02-28 UTC 15:59:59 */
+    sample=pc_ntp_sample(resp,48,req,sent,received);
+    assert(pc_month_day(sample,received)==228);
+    assert(pc_month_day(sample,received+950000)==229);
+    pc_put32(resp+40,4044441599u); /* 2028-02-29 UTC 15:59:59 */
+    sample=pc_ntp_sample(resp,48,req,sent,received);
+    assert(pc_month_day(sample,received)==229);
+    assert(pc_month_day(sample,received+950000)==301);
+    pc_put32(resp+40,34303u); /* 2036-02-07 UTC 15:59:59 */
+    sample=pc_ntp_sample(resp,48,req,sent,received);
+    assert(pc_month_day(sample,received)==207);
+    assert(pc_month_day(sample,received+950000)==208);
+    pc_put32(resp+40,2021535103u); /* 2100-02-28 UTC 15:59:59 */
+    sample=pc_ntp_sample(resp,48,req,sent,received);
+    assert(pc_month_day(sample,received)==228);
+    assert(pc_month_day(sample,received+950000)==301);
     puts("PASS: NTP validation, UTC+8 midnight, offline week and 2036 era");
 }

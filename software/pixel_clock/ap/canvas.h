@@ -95,4 +95,10 @@ blank:
 int pc_canvas_start(void);
 void pc_canvas_address(uint32_t address);
 void pc_canvas_clock(void);
-int pc_canvas_read(unsigned *revision,unsigned *ceiling,pc_drawing *copy);
+typedef struct {
+    unsigned revision,ceiling,animated,preset;
+    pc_drawing image;
+} pc_view;
+int pc_canvas_read(pc_view *view);
+void pc_canvas_pause(void);
+void pc_canvas_preset(unsigned animated,unsigned index);

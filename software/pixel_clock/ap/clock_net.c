@@ -24,12 +24,35 @@
 #define RECONNECT_TIMEOUT (90ULL*1000000u)
 
 static beken_thread_t net_task;
-static uint32_t time_sample;
-static unsigned net_state;
+static uint64_t time_sample;
+static beken_mutex_t time_guard;
+static unsigned net_state,setup_requested;
 
-uint32_t pc_time_sample(void)
+uint64_t pc_time_sample(void)
 {
-    return __atomic_load_n(&time_sample,__ATOMIC_ACQUIRE);
+    if (!time_guard || rtos_lock_mutex(&time_guard)!=BK_OK) return 0;
+    uint64_t sample=time_sample;
+    rtos_unlock_mutex(&time_guard);
+    return sample;
+}
+
+void pc_request_setup(void)
+{
+    __atomic_store_n(&setup_requested,1u,__ATOMIC_RELEASE);
+}
+
+static int setup_pending(void)
+{
+    return __atomic_load_n(&setup_requested,__ATOMIC_ACQUIRE)!=0;
+}
+
+static void network_delay(unsigned ms)
+{
+    while (ms && !setup_pending()) {
+        unsigned wait=ms>100 ? 100 : ms;
+        rtos_delay_milliseconds(wait);
+        ms-=wait;
+    }
 }
 
 enum pc_status pc_network_status(void)
@@ -92,14 +115,14 @@ static uint32_t station_address(const pc_wifi *expected)
            !strncmp(link.ssid,expected->ssid,sizeof(expected->ssid)) ? address : 0;
 }
 
-static uint32_t query_server(const char *host)
+static uint64_t query_server(const char *host)
 {
     struct addrinfo hints={0}, *addr=NULL;
     hints.ai_family=AF_INET;
     hints.ai_socktype=SOCK_DGRAM;
     if (lwip_getaddrinfo(host,"123",&hints,&addr)!=0 || !addr) return 0;
 
-    uint32_t sample=0;
+    uint64_t sample=0;
     int fd=lwip_socket(AF_INET,SOCK_DGRAM,IPPROTO_UDP);
     if (fd>=0) {
 #if LWIP_SO_SNDRCVTIMEO_NONSTANDARD
@@ -137,8 +160,20 @@ static void network_worker(void *arg)
     if (saved) active=good;
     BK_LOGI(NET_TAG,"CLOCK5.2 BOOT saved=%u\r\n",(unsigned)saved);
     for (;;) {
+        if (setup_pending()) {
+            pc_canvas_address(0);
+            if (started && bk_wifi_sta_stop()!=BK_OK) {
+                rtos_delay_milliseconds(500);
+                continue;
+            }
+            started=online=0;
+            setup=1;
+        }
         if (setup) {
+            __atomic_store_n(&setup_requested,0u,__ATOMIC_RELEASE);
+            set_status(PC_JOINING);
             enum pc_result result=pc_portal(&active,saved);
+            __atomic_store_n(&setup_requested,0u,__ATOMIC_RELEASE);
             set_status(PC_JOINING);
             if (result==PC_ERROR) {
                 BK_LOGW(NET_TAG,"CLOCK5.2 AP startup failed\r\n");
@@ -160,9 +195,9 @@ static void network_worker(void *arg)
                 mode=JOIN_BACKGROUND;
             } else {
                 set_status(PC_OFFLINE);
-                BK_LOGI(NET_TAG,"CLOCK5.2 offline, reboot to set WiFi\r\n");
-                rtos_delete_thread(NULL);
-                return;
+                BK_LOGI(NET_TAG,"CLOCK7 offline, hold KEY1 for WiFi\r\n");
+                while (!setup_pending()) rtos_delay_milliseconds(100);
+                continue;
             }
             setup=0;
         }
@@ -172,7 +207,7 @@ static void network_worker(void *arg)
                 BK_LOGW(NET_TAG,"CLOCK5.2 STA start rc=%d\r\n",rc);
                 bk_wifi_sta_stop();
                 setup=(mode!=JOIN_BACKGROUND);
-                rtos_delay_milliseconds(setup ? 500 : 10000);
+                network_delay(setup ? 500 : 10000);
                 continue;
             }
             started=1;
@@ -220,14 +255,19 @@ static void network_worker(void *arg)
                 BK_LOGI(NET_TAG,"CLOCK5.2 WIFI got IPv4\r\n");
             }
             if (now>=next_sync) {
-                uint32_t sample=0;
+                uint64_t sample=0;
                 for (unsigned i=0;i<sizeof(servers)/sizeof(servers[0]);++i) {
                     sample=query_server(servers[i]);
-                    if (sample) break;
+                    if (sample || setup_pending()) break;
                 }
                 now=bk_aon_rtc_get_us();
                 if (sample) {
-                    __atomic_store_n(&time_sample,sample,__ATOMIC_RELEASE);
+                    if (rtos_lock_mutex(&time_guard)!=BK_OK) {
+                        network_delay(500);
+                        continue;
+                    }
+                    time_sample=sample;
+                    rtos_unlock_mutex(&time_guard);
                     set_status(PC_SYNCED);
                     unsigned sec=pc_local_seconds(sample,now);
                     BK_LOGI(NET_TAG,"CLOCK5.2 NTP OK UTC+8 %02u:%02u:%02u\r\n",
@@ -240,11 +280,13 @@ static void network_worker(void *arg)
                 }
             }
         }
-        rtos_delay_milliseconds(online || mode==JOIN_BACKGROUND ? 2000 : 500);
+        network_delay(online || mode==JOIN_BACKGROUND ? 2000 : 500);
     }
 }
 
 int pc_network_start(void)
 {
+    int rc=rtos_init_mutex(&time_guard);
+    if (rc!=BK_OK) return rc;
     return rtos_create_thread(&net_task,6,"pc_net",network_worker,8192,0);
 }

@@ -10,10 +10,12 @@
 #include <driver/aon_rtc.h>
 #include <soc/soc.h>
 #include <modules/pm.h>
+#include <easyflash.h>
 #endif
 
 #include "canvas.h"
 #include "clock_app.h"
+#include "keys.h"
 
 #define PC_TAG "matrix"
 #define PC_LAYOUT COLUMN_SNAKE
@@ -205,11 +207,16 @@ static int pc_stream(pc_timing mode)
     return 0;
 }
 
-static unsigned retries;
+static unsigned retries,rotation;
 static int pc_present(pc_timing *mode,const pc_drawing *drawing)
 {
-    if (drawing) pc_encode_drawing(&panel,drawing,wire);
-    else matrix_encode(&panel,wire);
+    if (drawing) {
+        pc_encode_drawing(&panel,drawing,wire);
+        /* Permute complete GRB bytes without changing the power budget. */
+        for (unsigned j=0;j<rotation;j++)
+            for (unsigned i=0;i<MATRIX_COUNT;i++)
+                wire[i]=(wire[i]<<8)|((wire[i]>>16)&0xff00u);
+    } else matrix_encode(&panel,wire);
     int rc=-10;
     for (unsigned attempt=0;attempt<5;attempt++) {
         if (attempt) ++retries;
@@ -252,14 +259,53 @@ static int pc_release(int *voted)
 }
 
 static unsigned brightness=PC_BRIGHTNESS;
-static clock_font current_font=FONT_CLASSIC;
+static const pixel_rgb tints[]={
+    {0,2,4},{4,0,0},{4,2,0},{0,4,0},{0,0,4},{3,0,4},{4,4,4}
+};
+#define TINT_COUNT (sizeof(tints)/sizeof(tints[0]))
+#define UI_ENV "pc_ui_v1"
+
+typedef struct { uint8_t version,font,tint,level; } pc_options;
+static pc_options options={1,FONT_CLASSIC,0,3};
+static pc_options saved_options;
+static uint64_t save_due;
+static unsigned date_mode,asleep;
 
 void pc_set_brightness(unsigned percent)
 {
     __atomic_store_n(&brightness,percent>100u ? 100u : percent,__ATOMIC_RELAXED);
 }
 
-static void pc_render(unsigned sec, enum pc_status status)
+static void pc_load_options(void)
+{
+    pc_options v;
+    size_t n=0;
+    if (ef_get_env_blob(UI_ENV,&v,sizeof(v),&n)==sizeof(v) && n==sizeof(v) &&
+        v.version==1 && v.font<FONT_COUNT && v.tint<TINT_COUNT && v.level<4)
+        options=v;
+    saved_options=options;
+    pc_set_brightness(25u*(options.level+1u));
+}
+
+/* Batch rapid taps. Only touch flash between complete LED frames. */
+static void pc_save_options(uint64_t now)
+{
+    if (!save_due || now<save_due) return;
+    save_due=0;
+    if (!memcmp(&options,&saved_options,sizeof(options))) return;
+    pc_options check;
+    size_t n=0;
+    if (ef_set_env_blob(UI_ENV,&options,sizeof(options))==EF_NO_ERR &&
+        ef_get_env_blob(UI_ENV,&check,sizeof(check),&n)==sizeof(check) &&
+        n==sizeof(check) && !memcmp(&options,&check,sizeof(options))) {
+        saved_options=options;
+        BK_LOGI(PC_TAG,"CLOCK7 settings saved\r\n");
+    } else {
+        BK_LOGW(PC_TAG,"CLOCK7 settings save failed\r\n");
+    }
+}
+
+static void pc_render(unsigned sec,enum pc_status status,unsigned mmdd)
 {
     if (status==PC_SETUP) {
         static const uint8_t ap[]={0x7e,9,9,9,0x7e,0,0,0x7f,9,9,9,6};
@@ -274,92 +320,127 @@ static void pc_render(unsigned sec, enum pc_status status)
         matrix_clear(&panel);
         for (unsigned i=0;i<4;i++)
             for (unsigned x=1;x<4;x++) set_pixel(&panel,x0[i]+x,3,0,2,4);
-        set_pixel(&panel,15,2,4,1,0);
-        set_pixel(&panel,15,4,4,1,0);
+        if (!date_mode) {
+            set_pixel(&panel,15,2,4,1,0);
+            set_pixel(&panel,15,4,4,1,0);
+        }
+    } else if (date_mode) {
+        matrix_pair(&panel,mmdd/100,mmdd%100,(clock_font)options.font);
     } else {
-        matrix_clock(&panel,sec,current_font);
+        matrix_clock(&panel,sec,(clock_font)options.font);
+    }
+    if (date_mode)
+        for (unsigned x=15;x<=16;x++) set_pixel(&panel,x,3,4,1,0);
+    if (options.tint) {
+        for (unsigned i=0;i<MATRIX_COUNT;i++)
+            if (panel.pixels[i].b) panel.pixels[i]=tints[options.tint];
     }
     if (status==PC_JOINING) set_pixel(&panel,31,7,5,1,0);
     if (status==PC_WAIT_NTP) set_pixel(&panel,31,7,0,0,5);
 }
 
-typedef struct {
-    unsigned configured;
-    unsigned armed;
-    unsigned high_count;
-    unsigned low_count;
-} pc_button;
-
-/* R2 and R3 pull KEY1 and KEY2 high. Require a stable release before
- * arming, including when a held key first enters its active screen. */
-static int pc_pressed(pc_button *key, unsigned pin, int enabled)
+static int pc_action(unsigned key,pc_gesture action,enum pc_status status,
+                     const pc_view *view,uint64_t now)
 {
-    if (!enabled) {
-        key->armed=key->high_count=key->low_count=0;
+    if (action==PC_KEY_NONE) return 0;
+    if (status==PC_SETUP) {
+        if (key==1) pc_cancel_setup();
         return 0;
     }
-    if (!key->configured) {
-        gpio_config_t cfg={.io_mode=GPIO_INPUT_ENABLE,.pull_mode=GPIO_PULL_UP_EN,
-                           .func_mode=GPIO_SECOND_FUNC_DISABLE};
-        int rc=gpio_dev_unmap(pin);
-        if (rc==BK_OK || rc==BK_ERR_GPIOS_MAP_NONE)
-            rc=bk_gpio_set_config(pin,&cfg);
-        key->configured=(rc==BK_OK) ? 1u : 2u;
-        if (rc!=BK_OK) {
-            BK_LOGW(PC_TAG,"CLOCK5.5 key P%u config failed rc=%d\r\n",pin,rc);
+    if (asleep && !(key==3 && action==PC_KEY_HOLD)) return 0;
+    BK_LOGI(PC_TAG,"CLOCK7 KEY%u action=%u\r\n",key,(unsigned)action);
+    if (key==1) {
+        if (action!=PC_KEY_TAP || view->animated) {
+            date_mode=0;
+            pc_canvas_clock();
+            if (action==PC_KEY_HOLD) pc_request_setup();
+        } else if (view->ceiling) {
+            pc_canvas_preset(1,0);
+        } else if (date_mode) {
+            pc_canvas_preset(0,0);
+        } else {
+            date_mode=1;
         }
-    }
-    if (key->configured!=1) return 0;
-    if (bk_gpio_get_input(pin)) {
-        key->low_count=0;
-        if (key->high_count<2) key->high_count++;
-        if (key->high_count==2) key->armed=1;
-    } else {
-        key->high_count=0;
-        if (key->armed && ++key->low_count>=2) {
-            key->armed=0;
-            return 1;
+    } else if (key==2) {
+        if (action==PC_KEY_HOLD) {
+            if (view->animated) pc_canvas_pause();
+        } else if (view->ceiling) {
+            if (action==PC_KEY_DOUBLE) rotation=(rotation+1)%3;
+            else pc_canvas_preset(view->animated,view->preset);
+        } else {
+            if (action==PC_KEY_DOUBLE) options.tint=(options.tint+1)%TINT_COUNT;
+            else options.font=(options.font+1)%FONT_COUNT;
+            save_due=now+2000000u;
         }
+    } else if (action==PC_KEY_HOLD) {
+        asleep=!asleep;
+    } else if (action==PC_KEY_TAP) {
+        options.level=(options.level+1)%4;
+        pc_set_brightness(25u*(options.level+1u));
+        save_due=now+2000000u;
+        BK_LOGI(PC_TAG,"CLOCK7 brightness=%u%%\r\n",25u*(options.level+1u));
     }
-    return 0;
+    return 1;
 }
 
-static int pc_poll_keys(enum pc_status status, unsigned sec, int drawing)
+static int pc_poll_keys(enum pc_status status,const pc_view *view,uint64_t now)
 {
-    static pc_button key1, key2;
-    if (pc_pressed(&key1,GPIO_22,status==PC_SETUP || drawing)) {
-        if (status==PC_SETUP) pc_cancel_setup();
-        else pc_canvas_clock();
+    static pc_button keys[3];
+    static unsigned configured[3],was_setup;
+    static const unsigned pins[]={GPIO_22,GPIO_23,GPIO_24};
+    unsigned setup=status==PC_SETUP;
+    if (setup!=was_setup) {
+        memset(keys,0,sizeof(keys));
+        was_setup=setup;
+        if (setup) { asleep=0; date_mode=0; }
     }
-    if (!pc_pressed(&key2,GPIO_23,!drawing && status!=PC_SETUP && sec!=PC_UNSYNCED)) return 0;
-    current_font=(current_font==FONT_CLASSIC) ? FONT_WIDE : FONT_CLASSIC;
-    BK_LOGI(PC_TAG,"CLOCK5.5 font=%s\r\n",current_font==FONT_CLASSIC ? "classic" : "wide");
-    return 1;
+    int changed=0;
+    for (unsigned i=0;i<(setup ? 1u : 3u);i++) {
+        if (!configured[i]) {
+            gpio_config_t cfg={.io_mode=GPIO_INPUT_ENABLE,.pull_mode=GPIO_PULL_UP_EN,
+                               .func_mode=GPIO_SECOND_FUNC_DISABLE};
+            int rc=gpio_dev_unmap(pins[i]);
+            if (rc==BK_OK || rc==BK_ERR_GPIOS_MAP_NONE) rc=bk_gpio_set_config(pins[i],&cfg);
+            configured[i]=rc==BK_OK ? 1u : 2u;
+            if (rc!=BK_OK) BK_LOGW(PC_TAG,"CLOCK7 key P%u config failed rc=%d\r\n",pins[i],rc);
+        }
+        if (configured[i]!=1) continue;
+        pc_gesture action=pc_gesture_read(&keys[i],!bk_gpio_get_input(pins[i]),
+                                          !setup && i<2,now);
+        changed|=pc_action(i+1,action,status,view,now);
+    }
+    return changed;
 }
 
 static int pc_display(pc_timing *mode, int *voted)
 {
     uint32_t previous=PC_UNSYNCED+1u;
     enum pc_status old_status=PC_JOINING;
-    unsigned revision=0;
-    pc_drawing image={0};
-    unsigned ceiling=0;
+    pc_view view={0};
+    unsigned last_date=0;
     int retry=0;
     while (1) {
-        uint32_t sample=pc_time_sample();
-        uint32_t now=pc_local_seconds(sample,bk_aon_rtc_get_us());
+        uint64_t sample=pc_time_sample();
+        uint64_t rtc=bk_aon_rtc_get_us();
+        unsigned now=pc_local_seconds(sample,rtc);
         enum pc_status status=pc_network_status();
-        int image_changed=pc_canvas_read(&revision,&ceiling,&image);
-        int show_image=ceiling && status!=PC_SETUP;
-        int font_changed=pc_poll_keys(status,now,show_image);
+        unsigned revision=view.revision;
+        int key_changed=pc_poll_keys(status,&view,rtc);
+        pc_save_options(rtc);
+        int image_changed=pc_canvas_read(&view);
+        if (revision!=view.revision) date_mode=rotation=0;
+        int show_image=view.ceiling && status!=PC_SETUP;
         unsigned level=__atomic_load_n(&brightness,__ATOMIC_RELAXED);
-        if (show_image && level>ceiling) level=ceiling;
-        if (retry || image_changed || font_changed || (!show_image && previous!=now) ||
-            status!=old_status || level!=panel.brightness) {
+        if (show_image) level=(level*view.ceiling+99u)/100u;
+        if (asleep) level=0;
+        unsigned date=date_mode ? pc_month_day(sample,rtc) : 0;
+        int tick=date_mode ? date!=last_date : now!=previous;
+        if (retry || level!=panel.brightness || (level && (image_changed || key_changed ||
+            (!show_image && tick) || status!=old_status))) {
             panel.brightness=level;
-            if (!show_image) pc_render(now,status);
+            if (!show_image) pc_render(now,status,date);
             int rc=pc_vote(voted);
-            if (!rc) rc=pc_present(mode,show_image ? &image : NULL);
+            if (!rc) rc=pc_present(mode,show_image ? &view.image : NULL);
             int release=pc_release(voted);
             if (release) return release;
             if (rc==-25) return rc;
@@ -377,6 +458,7 @@ static int pc_display(pc_timing *mode, int *voted)
             }
             retry=0;
             previous=now;
+            last_date=date;
             old_status=status;
         }
         rtos_delay_milliseconds(20);
@@ -386,7 +468,7 @@ static int pc_display(pc_timing *mode, int *voted)
 static void pc_worker(void *arg)
 {
     (void)arg;
-    BK_LOGI(PC_TAG,"CLOCK6.3 START P25 continuous 32x8 GRB limit=%u budget=%u canvas_max=%u\r\n",
+    BK_LOGI(PC_TAG,"CLOCK7 START P25 continuous 32x8 GRB limit=%u budget=%u canvas_max=%u\r\n",
             MATRIX_MAX_LEVEL,MATRIX_BUDGET,PC_CANVAS_MAX_SUM);
     pc_timing mode={0};
     int voted=0;
@@ -407,6 +489,7 @@ static void pc_worker(void *arg)
 int main(void)
 {
     bk_init();
+    pc_load_options();
     int rc=pc_canvas_start();
     if (rc!=BK_OK) { BK_LOGE(PC_TAG,"CLOCK6 canvas thread failed %d\r\n",rc); }
     rc=pc_network_start();

@@ -4,7 +4,7 @@
 #include <driver/aon_rtc.h>
 #include <lwip/sockets.h>
 #include <lwip/inet.h>
-#include "playback.h"
+#include "gallery.h"
 #include "http_form.h"
 #include "../build/private/canvas_page.h"
 
@@ -34,10 +34,27 @@ static int publish(const pc_clip *clip)
 
 void pc_canvas_clock(void) { publish(NULL); }
 
-int pc_canvas_read(unsigned *seen,unsigned *ceiling,pc_drawing *copy)
+void pc_canvas_preset(unsigned animated,unsigned index)
+{
+    if (!guard || rtos_lock_mutex(&guard)!=BK_OK) return;
+    pc_load_preset(&player,animated,index,bk_aon_rtc_get_us());
+    rtos_unlock_mutex(&guard);
+}
+
+void pc_canvas_pause(void)
+{
+    if (!guard || rtos_lock_mutex(&guard)!=BK_OK) return;
+    pc_player_pause(&player,bk_aon_rtc_get_us());
+    rtos_unlock_mutex(&guard);
+}
+
+int pc_canvas_read(pc_view *view)
 {
     if (!guard || rtos_lock_mutex(&guard)!=BK_OK) return 0;
-    int changed=pc_player_read(&player,bk_aon_rtc_get_us(),seen,ceiling,copy);
+    int changed=pc_player_read(&player,bk_aon_rtc_get_us(),&view->revision,
+                               &view->ceiling,&view->image);
+    view->animated=player.period_us!=0;
+    view->preset=player.preset;
     rtos_unlock_mutex(&guard);
     return changed;
 }
