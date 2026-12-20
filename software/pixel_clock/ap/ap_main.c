@@ -497,6 +497,71 @@ static pc_options saved_options;
 static uint64_t save_due;
 static unsigned date_mode,asleep,save_failed;
 
+static const char *const art_keys[PC_ART_SLOTS]={"pc_art1_v1","pc_art2_v1","pc_art3_v1"};
+#define BOOT_ENV "pc_boot_v1"
+static pc_art album[PC_ART_SLOTS];
+static uint8_t boot_id;
+
+static int pc_has_intro(unsigned id)
+{
+    return id<=PC_INTRO_PRESETS ||
+           (id<=PC_INTRO_MAX && album[id-PC_INTRO_PRESETS-1].version==1);
+}
+
+static void pc_load_art(void)
+{
+    size_t n=0;
+    for (unsigned i=0;i<PC_ART_SLOTS;i++) {
+        pc_art *a=album+i;
+        if (ef_get_env_blob(art_keys[i],a,sizeof(*a),&n)!=sizeof(*a) ||
+            n!=sizeof(*a) || !pc_art_valid(a)) memset(a,0,sizeof(*a));
+    }
+    uint8_t id=0;
+    if (ef_get_env_blob(BOOT_ENV,&id,sizeof(id),&n)!=sizeof(id) || n!=sizeof(id))
+        id=2; /* Star cruise on first install. */
+    boot_id=pc_has_intro(id) ? id : 0;
+}
+
+/* The display task is the sole writer. Keep the old RAM snapshot until
+ * readback succeeds, and never rewrite flash for an unchanged drawing. */
+static void pc_save_art(unsigned slot,const char *pixels)
+{
+    if (slot>=PC_ART_SLOTS || (!pixels && boot_id==PC_INTRO_PRESETS+1+slot)) return;
+    pc_art next={0},check;
+    if (pixels && !pc_pack_art(&next,pixels)) return;
+    if (!memcmp(&next,album+slot,sizeof(next))) return;
+    size_t n=0;
+    if (ef_set_env_blob(art_keys[slot],&next,sizeof(next))==EF_NO_ERR &&
+        ef_get_env_blob(art_keys[slot],&check,sizeof(check),&n)==sizeof(check) &&
+        n==sizeof(check) && !memcmp(&next,&check,sizeof(next))) {
+        album[slot]=next;
+        BK_LOGI(PC_TAG,"CLOCK" PC_VERSION " art slot=%u saved=%u\r\n",slot+1,next.version);
+    } else {
+        BK_LOGW(PC_TAG,"CLOCK" PC_VERSION " art save failed slot=%u\r\n",slot+1);
+    }
+}
+
+static void pc_set_boot(unsigned id)
+{
+    if (id==boot_id || !pc_has_intro(id)) return;
+    uint8_t next=(uint8_t)id,check=0;
+    size_t n=0;
+    if (ef_set_env_blob(BOOT_ENV,&next,sizeof(next))==EF_NO_ERR &&
+        ef_get_env_blob(BOOT_ENV,&check,sizeof(check),&n)==sizeof(check) &&
+        n==sizeof(check) && check==next) {
+        boot_id=next;
+        BK_LOGI(PC_TAG,"CLOCK" PC_VERSION " boot saved=%u\r\n",id);
+    } else {
+        BK_LOGW(PC_TAG,"CLOCK" PC_VERSION " boot save failed\r\n");
+    }
+}
+
+static void pc_show_intro(unsigned id)
+{
+    if (!id || asleep || !pc_has_intro(id)) return;
+    pc_canvas_intro(id,id>PC_INTRO_PRESETS ? album+(id-PC_INTRO_PRESETS-1) : NULL);
+}
+
 #define PLAN_ENV "pc_sleep_v1"
 static pc_schedule daily;
 static enum { PLAN_IDLE, PLAN_AWAKE, PLAN_ASLEEP } plan_phase;
@@ -726,6 +791,10 @@ static int pc_apply_command(pc_command cmd,const pc_view *view,uint64_t rtc)
         options.level=cmd.value;
         pc_set_brightness(25u*(options.level+1u));
         break;
+    case PC_STORE: pc_save_art(cmd.value,cmd.pixels); return 0;
+    case PC_ERASE: pc_save_art(cmd.value,NULL); return 0;
+    case PC_BOOT: pc_set_boot(cmd.value); return 0;
+    case PC_INTRO: pc_show_intro(cmd.value); return 0;
     case PC_SCHEDULE: pc_store_plan(cmd.plan); return 0;
     case PC_POWER: asleep=!cmd.value; return 1;
     case PC_MODE:
@@ -747,6 +816,7 @@ static int pc_apply_command(pc_command cmd,const pc_view *view,uint64_t rtc)
 static void pc_report_ui(const pc_view *view,int sent)
 {
     pc_state state={
+        .boot=boot_id,.intro=view->intro,
         .timer=daily.enabled,.off=pc_off_minute(daily),.wake=pc_wake_minute(daily),
         .font=options.font,.tint=options.tint,.level=options.level,
         .h12=options.h12,.blink=options.blink,.power=!asleep,
@@ -755,7 +825,26 @@ static void pc_report_ui(const pc_view *view,int sent)
         .preset=view->preset,.paused=view->paused,
         .save=save_failed ? 2u : save_due ? 1u : 0u
     };
-    pc_web_report(&state,sent ? wire : NULL,panel.layout);
+    for (unsigned k=0;k<PC_ART_SLOTS;k++)
+        if (album[k].version) state.filled|=1u<<k;
+    pc_web_report(&state,sent ? wire : NULL,panel.layout,album);
+}
+
+/* Never play a late intro over a user command or after leaving AP mode.
+ * A device with a daily schedule must know the local time first. */
+static void pc_step_intro(unsigned *pending,const pc_view *view,enum pc_status status,
+                          int has_time,int cancelled)
+{
+    if (asleep || status==PC_SETUP) {
+        *pending=0;
+        if (view->intro) pc_cancel_intro();
+        return;
+    }
+    if (cancelled || view->revision) *pending=0;
+    if (*pending && (!daily.enabled || has_time)) {
+        pc_show_intro(*pending);
+        *pending=0;
+    }
 }
 
 static int pc_display(pc_timing *mode, int *voted)
@@ -763,7 +852,8 @@ static int pc_display(pc_timing *mode, int *voted)
     uint32_t previous=PC_UNSYNCED+60u;
     enum pc_status old_status=PC_JOINING;
     pc_view view={0};
-    unsigned last_date=0;
+    unsigned last_date=0,pending_intro=boot_id;
+    uint64_t intro_deadline=bk_aon_rtc_get_us()+15000000u;
     int retry=0;
     while (1) {
         uint64_t sample=pc_time_sample();
@@ -776,6 +866,8 @@ static int pc_display(pc_timing *mode, int *voted)
         pc_command command=pc_web_take();
         if (status!=PC_SETUP) key_changed|=pc_apply_command(command,&view,rtc);
         if (command.field==PC_SCHEDULE) pc_run_plan(now,status);
+        pc_step_intro(&pending_intro,&view,status,sample!=0,
+                      key_changed || command.field || rtc>=intro_deadline);
         pc_save_options(rtc);
         unsigned was_paused=view.paused;
         int image_changed=pc_canvas_read(&view);
@@ -883,6 +975,7 @@ int main(void)
     bk_init();
     pc_load_options();
     pc_load_plan();
+    pc_load_art();
     int rc=pc_canvas_start();
     if (rc!=BK_OK) { BK_LOGE(PC_TAG,"CLOCK6 canvas thread failed %d\r\n",rc); }
     rc=pc_network_start();

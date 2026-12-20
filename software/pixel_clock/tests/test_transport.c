@@ -45,13 +45,17 @@ static void check_animation_vote(void)
 int pc_canvas_start(void){return 0;}
 void pc_canvas_clock(void){canvas_exits++;pc_player_start(&player,NULL,us);}
 void pc_canvas_preset(unsigned a,unsigned i){pc_load_preset(&player,a,i,us);}
+void pc_canvas_intro(unsigned id,const pc_art *a){pc_play_intro(&player,id,a,us);}
+void pc_cancel_intro(void){if (player.intro) pc_canvas_clock();}
 void pc_canvas_pause(void){pc_player_pause(&player,us);}
 int pc_canvas_read(pc_view *v){
     if (exercise_vote) { check_animation_vote(); loop_index++; }
+    int changed=pc_player_read(&player,us,&v->revision,&v->ceiling,&v->image);
+    v->intro=player.intro;
     v->animated=player.period_us!=0;
     v->preset=player.preset;
     v->paused=player.paused;
-    return pc_player_read(&player,us,&v->revision,&v->ceiling,&v->image);
+    return changed;
 }
 void pc_cancel_setup(void){cancels++;}
 void pc_request_setup(void){setup_calls++;}
@@ -67,12 +71,122 @@ pc_command pc_web_take(void)
     if (exercise_vote && loop_index==50) return pc_parse_command("schedule=123000700");
     return (pc_command){0};
 }
-void pc_web_report(const pc_state *state,const uint32_t *frame,matrix_layout layout)
+void pc_web_report(const pc_state *state,const uint32_t *frame,matrix_layout layout,const pc_art *pictures)
 {
+    assert(pictures==album);
     assert(!mask && layout==PC_LAYOUT);
     if (frame) {assert(frame==wire);reports++;}
     latest=*state;
 }
+static void test_art(void)
+{
+    pc_load_art();
+    assert(boot_id==2 && !art_writes && sizeof(pc_art)==129);
+    char body[7+MATRIX_COUNT+1]="store=1";
+    char json[800];
+    assert(pc_album_json(json,sizeof(json),album) && !strcmp(json,"[\"\",\"\",\"\"]"));
+    const char *bad[]={"store=","store=0","store=4","store=1abc","erase=0",
+                       "erase=4","erase=1x","boot=10","intro=-1","boot=x"};
+    for (unsigned i=0;i<sizeof(bad)/sizeof(*bad);i++) assert(!pc_parse_command(bad[i]).field);
+    memset(body+7,'0',MATRIX_COUNT);
+    assert(!pc_parse_command(body).field);
+    body[262]='9';
+    assert(!pc_parse_command(body).field);
+    body[262]='8';
+    assert(pc_parse_command(body).field==PC_STORE);
+    body[6]='4';
+    assert(!pc_parse_command(body).field);
+    pc_apply_command(pc_parse_command("boot=7"),&view,0);
+    assert(boot_id==2 && !art_writes);
+    for (unsigned k=0;k<3;k++) {
+        body[6]=(char)('1'+k);
+        for (unsigned i=0;i<MATRIX_COUNT;i++) body[7+i]=(char)('0'+(i+k)%9);
+        pc_command cmd=pc_parse_command(body);
+        assert(cmd.field==PC_STORE && cmd.value==k);
+        pc_apply_command(cmd,&view,0);
+        pc_apply_command(cmd,&view,0);
+        assert(art_writes==k+1);
+    }
+    memset(album,0,sizeof(album));
+    pc_load_art();
+    pc_report_ui(&view,0);
+    assert(latest.filled==7 && latest.boot==2 && !latest.intro);
+    assert(pc_album_json(json,sizeof(json),album) && strlen(json)==778);
+    assert(!pc_album_json(json,778,album));
+    for (unsigned k=0;k<3;k++)
+        for (unsigned i=0;i<MATRIX_COUNT;i++) assert(json[2+259*k+i]=='0'+(int)((i+k)%9));
+    pc_apply_command(pc_parse_command("boot=9"),&view,0);
+    pc_apply_command(pc_parse_command("erase=3"),&view,0);
+    assert(boot_id==9 && art_writes==4 && pc_art_valid(album+2));
+    boot_id=0;
+    pc_load_art();
+    assert(boot_id==9);
+    pc_apply_command(pc_parse_command("intro=9"),&view,0);
+    assert(pc_canvas_read(&view) && view.intro==9 && view.animated);
+    pc_cancel_intro();
+    pc_canvas_read(&view);
+    assert(!view.ceiling && !view.intro);
+    asleep=1;
+    pc_show_intro(9);
+    assert(!player.intro);
+    asleep=0;
+    fail_write=1;
+    pc_set_boot(0);
+    pc_save_art(0,NULL);
+    assert(boot_id==9 && pc_art_valid(album));
+    fail_write=0;
+    fail_read=1;
+    pc_save_art(0,NULL);
+    pc_set_boot(0);
+    assert(boot_id==9 && pc_art_valid(album));
+    fail_read=0;
+    pc_set_boot(0);
+    pc_apply_command(pc_parse_command("erase=3"),&view,0);
+    flash_slots[1].packed[12]=0xff;
+    pc_load_art();
+    assert(!boot_id && !album[0].version && !album[1].version && !album[2].version);
+    flash_boot=255;
+    pc_load_art();
+    assert(!boot_id);
+    puts("PASS: three packed art slots, persistence, readback failure, boot selection and deletion guard");
+}
+
+static void test_intro_priority(void)
+{
+    pc_view first={0};
+    unsigned pending=2;
+    daily.enabled=1;
+    pc_step_intro(&pending,&first,PC_WAIT_NTP,0,0);
+    assert(pending==2 && !player.intro);
+    pc_run_plan(23*3600,PC_SYNCED);
+    pc_step_intro(&pending,&first,PC_SYNCED,1,0);
+    assert(asleep && !pending && !player.intro);
+    pc_run_plan(8*3600,PC_SYNCED);
+    pc_step_intro(&pending,&first,PC_SYNCED,1,0);
+    assert(!asleep && !pending && !player.intro);
+    pending=2;
+    pc_step_intro(&pending,&first,PC_SYNCED,1,0);
+    assert(!pending && player.intro==2);
+    pc_canvas_read(&first);
+    pc_step_intro(&pending,&first,PC_SETUP,1,0);
+    assert(!player.intro);
+    first=(pc_view){0};
+    daily.enabled=0;
+    pending=2;
+    pc_step_intro(&pending,&first,PC_JOINING,0,1);
+    assert(!pending && !player.intro);
+    pending=2;
+    pc_step_intro(&pending,&first,PC_JOINING,0,0);
+    assert(!pending && player.intro==2);
+    pc_canvas_read(&first);
+    asleep=1;
+    pc_step_intro(&pending,&first,PC_JOINING,0,0);
+    assert(!player.intro);
+    asleep=0;
+    pc_canvas_read(&view);
+    puts("PASS: first sync, skipped night intro, AP priority, manual cancellation and immediate boot");
+}
+
 static void test_schedule(void)
 {
     const char *bad[]={"schedule=","schedule=12300070","schedule=1230007000",
@@ -566,6 +680,8 @@ int main(void)
     test_controls();
     test_web();
     test_schedule();
+    test_art();
+    test_intro_priority();
     check_preview_1844();
     check_blink();
     pc_timing mode={0};

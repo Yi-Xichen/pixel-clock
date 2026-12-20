@@ -14,7 +14,7 @@ typedef struct {
 typedef struct {
     pc_drawing frames[PC_LOOP_FRAMES];
     uint64_t started_us;
-    unsigned period_us,ceiling,revision,frame,preset,paused;
+    unsigned period_us,ceiling,revision,frame,preset,paused,intro;
 } pc_player;
 
 static inline int pc_parse_clip(const char *body,size_t n,pc_clip *clip)
@@ -48,7 +48,7 @@ static inline int pc_parse_clip(const char *body,size_t n,pc_clip *clip)
 /* Caller holds the canvas mutex. A zero ceiling selects clock mode. */
 static inline void pc_player_start(pc_player *p,const pc_clip *clip,uint64_t now)
 {
-    p->preset=p->paused=0;
+    p->preset=p->paused=p->intro=0;
     p->frame=0;
     p->started_us=now;
     p->revision++;
@@ -64,6 +64,9 @@ static inline void pc_player_start(pc_player *p,const pc_clip *clip,uint64_t now
 static inline int pc_player_read(pc_player *p,uint64_t now,unsigned *seen,
                                  unsigned *ceiling,pc_drawing *copy)
 {
+    if (p->intro && now>=p->started_us &&
+        now-p->started_us>=(uint64_t)p->period_us*PC_LOOP_FRAMES)
+        pc_player_start(p,NULL,now);
     /* RTC phase skips late frames instead of sending a burst to catch up. */
     unsigned frame=p->paused ? p->frame : p->period_us ?
         (unsigned)(((now-p->started_us)/p->period_us)%PC_LOOP_FRAMES) : 0;
@@ -77,7 +80,7 @@ static inline int pc_player_read(pc_player *p,uint64_t now,unsigned *seen,
 
 static inline void pc_player_pause(pc_player *p,uint64_t now)
 {
-    if (!p->period_us) return;
+    if (!p->period_us || p->intro) return;
     if (p->paused) p->started_us=now-(uint64_t)p->frame*p->period_us;
     p->paused=!p->paused;
 }

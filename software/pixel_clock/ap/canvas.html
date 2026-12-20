@@ -135,6 +135,25 @@ details p{margin:10px 0}
  #artControls button{padding:5px 8px}
  .swatch{width:18px;height:18px}
 }
+.bootRow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;margin:16px 0 10px}
+.bootRow select{min-width:0;background:#0d131c;font-size:16px}
+#bootHint.warn,#albumHint.warn{color:#ffba83}
+#album{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:12px 0}
+.slot{border-radius:12px;border:1px solid var(--line);background:#101620;padding:10px;min-width:0}
+.slot button{padding:7px 10px;font-size:13px}
+.slot .load{width:100%;display:block;padding:0 0 8px;border:0;background:none;font-size:14px}
+.load canvas{background:#070a10;padding:5px;border-radius:6px;margin-bottom:8px}
+.load[aria-pressed=true]{color:var(--mint)}
+.load[aria-pressed=true] canvas{box-shadow:0 0 0 1px var(--mint)}
+.slot .eraseArt{color:#fca99a}
+.slot .eraseArt.inUse{color:var(--mint);opacity:1;font-size:12px}
+.slot .saveArt{flex:1;color:var(--mint);background:#193632;border-color:#28554a}
+@media(max-width:650px){
+ .bootRow{grid-template-columns:1fr 1fr}.bootRow select{grid-column:1/-1}
+ #album{gap:6px}.slot{padding:6px}.slot .row{display:grid;grid-template-columns:1fr;gap:4px}
+ .slot button{padding:7px 1px}.slot .load{font-size:12px}
+ .load canvas{padding:2px}
+}
 </style>
 <main>
 <header>
@@ -181,6 +200,15 @@ details p{margin:10px 0}
   </div>
   <p id="planHint" role="status">正在读取定时设置…</p>
  </section>
+ <section class="card daily" aria-label="开机动画">
+  <div class="row"><h2 data-icon="play">开机动画</h2><small id="bootName"></small></div>
+  <div class="bootRow">
+   <select id="bootChoice" aria-label="开机动画选择"></select>
+   <button id="tryBoot">灯板试播</button>
+   <button id="saveBoot" class="primary">保存设置</button>
+  </div>
+  <p id="bootHint" role="status">播放一遍后返回时钟。可在像素画板保存自己的图案。</p>
+ </section>
  <section class="card info" aria-label="设备信息">
   <div><small data-icon="wifi">Wi-Fi 信号</small><b id="signal">—</b></div>
   <div><small data-icon="network">IP 地址</small><b id="ip">—</b></div>
@@ -199,6 +227,11 @@ details p{margin:10px 0}
 <h3>画笔</h3><div class="tools" id="tools"><button id="erase" type="button">橡皮擦</button></div>
 <div class="actions"><button class="primary" id="send">显示到灯板</button><button id="clock">返回时钟</button><button class="text" id="clear">清空画布</button></div>
 <p id="notice" role="status">点击「显示到灯板」发送整幅画。</p>
+<section aria-label="我的图案">
+ <div class="row"><h2 data-icon="image">我的图案 <small>保存在时钟上</small></h2><button id="refreshArt" class="text">刷新</button></div>
+ <div id="album"></div>
+ <p id="albumHint" role="status">正在读取设备图案…</p>
+</section>
 <section aria-label="预设图案">
   <div class="section-title"><div class="tabs"><button id="motionTab" aria-pressed="true">动态预设</button><button id="stillTab" aria-pressed="false">静态预设</button></div><button id="restore" class="text" disabled>恢复草稿</button></div>
   <div id="motions" class="gallery"></div>
@@ -621,6 +654,121 @@ savePlan.onclick=async()=>{
  planError=planDirty;
  updatePlan();
 };
+const bootChoice=el('bootChoice'),bootHint=el('bootHint'),albumHint=el('albumHint');
+const bootNames=['关闭',...scenes,'我的图案 1','我的图案 2','我的图案 3'];
+bootNames.forEach((name,i)=>bootChoice.add(new Option(name,String(i))));
+let bootDirty=false,bootError=false,albumData=null;
+function bootControls(){
+ const locked=busy||!connected;
+ bootChoice.disabled=locked;
+ const id=Number(bootChoice.value);
+ const missing=id>6&&(!state||!(state.filled&(1<<(id-7))));
+ el('tryBoot').disabled=locked||!state||!state.power||!id||missing;
+ el('saveBoot').disabled=locked||!bootDirty||missing;
+ bootHint.classList.toggle('warn',bootError||missing);
+ if(!state)return;
+ bootHint.textContent=missing?'请先在画板保存这幅图案':bootError?'未确认保存，请重试':
+  !id?'关闭后直接进入时钟。':!state.power?'当前已熄屏，唤醒后可试播。':
+  (id>6?'图案从中间展开。':'')+'试播会切换灯板画面，播放一遍后返回时钟。';
+}
+function readBoot(s){
+ if(Number(bootChoice.value)===s.boot)bootDirty=bootError=false;
+ if(!bootDirty)bootChoice.value=String(s.boot);
+ el('bootName').textContent='当前 · '+bootNames[s.boot];
+ for(let i=0;i<3;i++){
+  const option=bootChoice.options[i+7];
+  option.disabled=!(s.filled&(1<<i));
+  option.textContent=bootNames[i+7]+(option.disabled?'（空）':'');
+ }
+}
+bootChoice.onchange=()=>{
+ bootDirty=Number(bootChoice.value)!==state.boot;
+ bootError=false;
+ bootControls();
+};
+el('tryBoot').onclick=()=>control('intro='+bootChoice.value);
+el('saveBoot').onclick=async()=>{
+ await control('boot='+bootChoice.value);
+ bootError=bootDirty;
+ bootControls();
+};
+function artMessage(text,error=false){
+ albumHint.textContent=text;
+ albumHint.classList.toggle('warn',error);
+}
+function artControls(){
+ const locked=busy||!connected;
+ el('refreshArt').disabled=locked;
+ slots.forEach(({load,write,remove},i)=>{
+  load.disabled=locked||!albumData||!albumData[i];
+  write.disabled=locked||!albumData;
+  const inUse=state&&state.boot===i+7;
+  remove.disabled=load.disabled||inUse;
+  remove.textContent=inUse?'开机图':'删除';
+  remove.classList.toggle('inUse',!!inUse);
+  remove.setAttribute('aria-label',inUse?'图案已用于开机，请先更换开机动画':'删除图案 '+(i+1));
+ });
+}
+const slots=[0,1,2].map(i=>{
+ const tile=document.createElement('div');
+ tile.className='slot';
+ tile.innerHTML='<button class="load" aria-pressed="false"><canvas width="256" height="64" aria-hidden="true"></canvas><span></span></button><div class="row"><button class="saveArt">保存</button><button class="text eraseArt">删除</button></div>';
+ el('album').append(tile);
+ const [load,write,remove]=tile.querySelectorAll('button');
+ const label='图案 '+(i+1);
+ load.querySelector('span').textContent=label;
+ load.setAttribute('aria-label','载入'+label);
+ write.setAttribute('aria-label','保存到'+label);
+ remove.setAttribute('aria-label','删除'+label);
+ load.onclick=()=>{
+  saveDraft();
+  replaceDrawing(Uint8Array.from(albumData[i],Number),load,'已载入'+label+'，可编辑或显示到灯板。');
+  grid.scrollIntoView({block:'center'});
+ };
+ write.onclick=()=>albumRequest(i,false);
+ remove.onclick=()=>albumRequest(i,true);
+ return {load,write,remove};
+});
+function displayAlbum(data){
+ if(!Array.isArray(data)||data.length!==3||!data.every(d=>typeof d==='string'&&(!d||/^[0-8]{256}$/.test(d))))throw Error('album');
+ albumData=data;
+ state.filled=0;
+ slots.forEach(({load,write,remove},i)=>{
+  if(data[i])state.filled|=1<<i;
+  if(selected===load&&cells.join('')!==data[i])selectPreset(null);
+  const context=load.querySelector('canvas').getContext('2d');
+  draw(context,Uint8Array.from(data[i]||'0'.repeat(256),Number),8,0.5);
+  load.querySelector('span').textContent='图案 '+(i+1)+(data[i]?'':' · 空');
+  write.textContent=data[i]?'覆盖':'保存';
+  remove.hidden=!data[i];
+ });
+ readBoot(state);
+}
+async function albumRequest(i=-1,remove=false){
+ if(busy||!connected)return;
+ const label='图案 '+(i+1);
+ const pixels=remove?'':cells.join('');
+ if(i>=0){
+  if(!albumData)return;
+  if(!remove&&clip)return artMessage('动态画面请先点「截取当前帧」，再保存。',true);
+  if(!remove&&!cells.some(Boolean))return artMessage('画布为空，请先画点内容。',true);
+  if(albumData[i]===pixels)return artMessage('图案没有变化。');
+  if(albumData[i]&&!confirm('确定'+(remove?'删除':'覆盖')+label+'？'+(state.boot===i+7?'开机画面也会更新。':'')))return;
+ }
+ epoch++;lock(true);
+ artMessage(i<0?'正在读取…':'正在保存…');
+ try{
+  const old=i<0?null:albumData[i];
+  displayAlbum(await post('album=1'));
+  if(i<0)return artMessage('点缩略图载入画板。保存不会改变灯板画面。');
+  if(old!==albumData[i])return artMessage('设备图案已变化，请检查后重试。',true);
+  displayAlbum(await post((remove?'erase=':'store=')+(i+1)+pixels));
+  if(albumData[i]!==pixels)return artMessage('设备未确认更改，请检查开机设置或重试。',true);
+  artMessage(remove?'已删除'+label+'。':label+'已保存到时钟，可在开机动画中选择。');
+ }catch{artMessage('未能确认设备图案，请刷新后重试。',true);}
+ finally{lock(false);schedule(180);}
+}
+el('refreshArt').onclick=()=>albumRequest();
 function online(ok){
  connected=ok;lock(busy);
  el('connection').textContent=ok?'已连接':'连接中断';
@@ -630,13 +778,14 @@ function online(ok){
 }
 function showState(s){
  if(typeof s.rgb!=='string'||!/^[0-8]{768}$/.test(s.rgb))throw Error('frame');
- state=s;lastSync=performance.now();readPlan(s);online(true);
+ state=s;lastSync=performance.now();readPlan(s);readBoot(s);online(true);
  showFrame(s.rgb);updateTime();
  el('sync').textContent=s.synced?'已校时':s.time===86400?'':'离线走时';
  el('power').setAttribute('aria-pressed',String(!!s.power));
  el('power').querySelector('span').textContent=s.power?'熄屏':'唤醒';
  el('liveMode').textContent=s.power?['时钟','日期','静态图','动画'][s.mode]+(s.paused?' · 已暂停':''):'已熄屏';
- el('artControls').hidden=s.mode<2;
+ if(s.intro&&s.power)el('liveMode').textContent='开机动画';
+ el('artControls').hidden=s.mode<2||!!s.intro;
  el('artName').textContent=s.mode<2?'':!s.preset?'自定义':s.mode===2?presets[s.preset-1][0]:scenes[s.preset-1];
  el('pause').hidden=s.mode!==3;
  el('pause').textContent=s.paused?'继续':'暂停';
@@ -651,6 +800,7 @@ function showState(s){
  el('signal').textContent=s.rssi?s.rssi+' dBm':'暂无数据';
  el('ip').textContent=s.ip;
  el('firmware').textContent='V'+s.version;
+ if(editing&&!albumData&&!busy)albumRequest();
 }
 async function post(body){
  const controller=new AbortController(), timeout=setTimeout(()=>controller.abort(),4500);
@@ -676,7 +826,7 @@ async function poll(){
 function lock(active){
  busy=active;
  document.querySelectorAll('#home button,#send,#clock').forEach(b=>b.disabled=busy||!connected);
- updatePlan();
+ updatePlan();bootControls();artControls();
 }
 async function control(body){
  if(busy||!connected)return;
@@ -695,6 +845,7 @@ function page(paint){
  el('paintTab').setAttribute('aria-pressed',String(paint));
  el('homeTab').setAttribute('aria-pressed',String(!paint));
  if(!paint)schedule(0);
+ else albumRequest();
 }
 el('paintTab').onclick=()=>page(true);
 el('homeTab').onclick=()=>page(false);

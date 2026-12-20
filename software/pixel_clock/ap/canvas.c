@@ -20,6 +20,8 @@ static char request[PC_MAX_FORM+2048];
 /* One HTTP worker, one display task. No sockets or flash writes while
  * holding guard. Acknowledge a change after publishing the new view. */
 static pc_command mailbox;
+static char mailbox_pixels[MATRIX_COUNT];
+static pc_art web_art[PC_ART_SLOTS];
 static unsigned taken,ready;
 static pc_state latest;
 static char preview_rgb[MATRIX_COUNT*3+1];
@@ -38,10 +40,13 @@ pc_command pc_web_take(void)
     return cmd;
 }
 
-void pc_web_report(const pc_state *state,const uint32_t *frame,matrix_layout layout)
+void pc_web_report(const pc_state *state,const uint32_t *frame,matrix_layout layout,
+                   const pc_art *album)
 {
     if (!guard || rtos_lock_mutex(&guard)!=BK_OK) return;
     latest=*state;
+    if (!ready || (taken && (mailbox.field==PC_STORE || mailbox.field==PC_ERASE)))
+        memcpy(web_art,album,sizeof(web_art));
     if (frame) {
         pc_preview(preview_rgb,frame,layout);
         ready=1;
@@ -57,7 +62,15 @@ static int apply_command(pc_command cmd)
 {
     if (rtos_lock_mutex(&guard)!=BK_OK) return 0;
     int queued=!mailbox.field;
-    if (queued) mailbox=cmd;
+    if (queued) {
+        mailbox=cmd;
+        /* The HTTP request buffer may be reused after a timeout. Keep
+         * pixel data owned by the mailbox until the display task replies. */
+        if (cmd.field==PC_STORE) {
+            memcpy(mailbox_pixels,cmd.pixels,sizeof(mailbox_pixels));
+            mailbox.pixels=mailbox_pixels;
+        }
+    }
     rtos_unlock_mutex(&guard);
     if (!queued) return 0;
     for (unsigned i=0;i<60;i++) {
@@ -98,6 +111,20 @@ void pc_canvas_preset(unsigned animated,unsigned index)
     rtos_unlock_mutex(&guard);
 }
 
+void pc_canvas_intro(unsigned id,const pc_art *art)
+{
+    if (!guard || rtos_lock_mutex(&guard)!=BK_OK) return;
+    pc_play_intro(&player,id,art,bk_aon_rtc_get_us());
+    rtos_unlock_mutex(&guard);
+}
+
+void pc_cancel_intro(void)
+{
+    if (!guard || rtos_lock_mutex(&guard)!=BK_OK) return;
+    if (player.intro) pc_player_start(&player,NULL,bk_aon_rtc_get_us());
+    rtos_unlock_mutex(&guard);
+}
+
 void pc_canvas_pause(void)
 {
     if (!guard || rtos_lock_mutex(&guard)!=BK_OK) return;
@@ -113,6 +140,7 @@ int pc_canvas_read(pc_view *view)
     view->animated=player.period_us!=0;
     view->preset=player.preset;
     view->paused=player.paused;
+    view->intro=player.intro;
     rtos_unlock_mutex(&guard);
     return changed;
 }
@@ -182,16 +210,25 @@ static int state_json(const char *ip)
         "{\"version\":\"" PC_VERSION "\",\"ip\":\"%s\",\"rssi\":%d,\"uptime\":%u,"
         "\"time\":%u,\"date\":%u,\"synced\":%u,\"font\":%u,\"tint\":%u,"
         "\"level\":%u,\"h12\":%u,\"blink\":%u,\"power\":%u,\"mode\":%u,"
+        "\"boot\":%u,\"intro\":%u,\"filled\":%u,"
         "\"timer\":%u,\"off\":%u,\"wake\":%u,"
         "\"preset\":%u,\"paused\":%u,\"save\":%u,\"rgb\":\"",
         ip,signal,(unsigned)((now-boot_us)/1000000u),pc_local_seconds(sample,now),
         pc_month_day(sample,now),pc_network_status()==PC_SYNCED ? 1u : 0u,
         v.font,v.tint,v.level,v.h12,v.blink,v.power,v.mode,
-        v.timer,v.off,v.wake,v.preset,v.paused,v.save);
+        v.boot,v.intro,v.filled,v.timer,v.off,v.wake,v.preset,v.paused,v.save);
     if (n<=0 || (size_t)n+3u>room) return 0;
     memmove(response+n,pixels,sizeof(preview_rgb)-1);
     memcpy(response+n+sizeof(preview_rgb)-1,"\"}",3);
     return 1;
+}
+
+static int album_json(void)
+{
+    if (rtos_lock_mutex(&guard)!=BK_OK) return 0;
+    int ok=ready && pc_album_json(response,sizeof(response),web_art);
+    rtos_unlock_mutex(&guard);
+    return ok;
 }
 
 static void handle(int fd,uint32_t address,const char *ip)
@@ -223,7 +260,11 @@ static void handle(int fd,uint32_t address,const char *ip)
         }
         pc_clip next;
         pc_command cmd=pc_parse_command(body);
-        if (cmd.field || !strcmp(body,"state=1")) {
+        if (cmd.field==PC_STORE || cmd.field==PC_ERASE || !strcmp(body,"album=1")) {
+            if ((!cmd.field || apply_command(cmd)) && album_json())
+                reply(fd,"200 OK",response);
+            else reply(fd,"503 Service Unavailable","");
+        } else if (cmd.field || !strcmp(body,"state=1")) {
             if ((!cmd.field || apply_command(cmd)) && state_json(ip))
                 reply(fd,"200 OK",response);
             else reply(fd,"503 Service Unavailable","");

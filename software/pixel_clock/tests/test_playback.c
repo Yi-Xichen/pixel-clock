@@ -1,6 +1,6 @@
 #include <assert.h>
 #include <stdio.h>
-#include "../ap/playback.h"
+#include "../ap/gallery.h"
 #include "../ap/http_form.h"
 
 int main(void)
@@ -75,5 +75,32 @@ int main(void)
         assert(!pc_player_read(&player,start+i*tick,&seen,&level,&frame));
     pc_player_pause(&player,start+64*tick);
     assert(pc_player_read(&player,start+65*tick,&seen,&level,&frame));
+    pc_art a;
+    memset(body,'8',MATRIX_COUNT);
+    assert(pc_pack_art(&a,body));
+    for (unsigned id=1;id<=PC_INTRO_MAX;id++) {
+        pc_play_intro(&player,id,&a,start);
+        assert(player.intro==id && player.period_us==160000 && player.ceiling);
+        pc_player_pause(&player,start);
+        assert(!player.paused);
+        for (unsigned t=0;t<16;t++) {
+            assert(pc_player_read(&player,start+t*160000u,&seen,&level,&frame));
+            assert(level && player.frame==t);
+            if (id<=PC_PRESETS) continue;
+            for (unsigned i=0;i<MATRIX_COUNT;i++) {
+                int x=(int)(i%32);
+                int radius=(int)(t+1)*2;
+                assert(frame.ink[i]==(x>=16-radius && x<16+radius ? 8 : 0));
+            }
+        }
+        assert(!pc_player_read(&player,start+2559999u,&seen,&level,&frame));
+        assert(pc_player_read(&player,start+2560000u,&seen,&level,&frame));
+        assert(!level && !player.intro && !player.period_us);
+    }
+    pc_play_intro(&player,3,NULL,start);
+    pc_load_preset(&player,1,4,start+10);
+    pc_player_read(&player,start+4000000u,&seen,&level,&frame);
+    assert(!player.intro && player.preset==5 && level);
+    puts("PASS: nine one-shot intros, centre reveal, manual interruption and return to clock");
     puts("PASS: clip validation, three rates, RTC wrap, late frames, static, clock exit and corner pause/resume");
 }

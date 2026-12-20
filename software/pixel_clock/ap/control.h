@@ -1,10 +1,11 @@
 #pragma once
-#include "canvas.h"
+#include "art.h"
 
-#define PC_VERSION "8.1"
+#define PC_VERSION "8.2"
 enum pc_field {
     PC_NONE, PC_FONT, PC_TINT, PC_LEVEL, PC_H12, PC_BLINK, PC_POWER,
-    PC_MODE, PC_PAUSE, PC_NEXT, PC_SCHEDULE
+    PC_MODE, PC_PAUSE, PC_NEXT, PC_SCHEDULE,
+    PC_STORE, PC_ERASE, PC_BOOT, PC_INTRO
 };
 enum pc_mode { PC_CLOCK, PC_DATE, PC_STILL, PC_MOTION };
 /* Six byte EasyFlash record, independent of the style preferences. */
@@ -13,6 +14,7 @@ typedef struct {
     enum pc_field field;
     unsigned value;
     pc_schedule plan;
+    const char *pixels;
 } pc_command;
 
 static inline unsigned pc_off_minute(pc_schedule p) { return p.off_h*60u+p.off_m; }
@@ -30,7 +32,7 @@ static inline uint8_t pc_pair(const char *p)
 }
 
 typedef struct {
-    unsigned timer,off,wake;
+    unsigned timer,off,wake,boot,intro,filled;
     unsigned font,tint,level,h12,blink,power,mode,preset,paused,save;
 } pc_state;
 
@@ -45,9 +47,20 @@ static inline pc_command pc_parse_command(const char *body)
     } fields[]={
         {"font=",PC_FONT,1},{"tint=",PC_TINT,6},{"level=",PC_LEVEL,3},
         {"h12=",PC_H12,1},{"blink=",PC_BLINK,1},{"power=",PC_POWER,1},
+        {"boot=",PC_BOOT,PC_INTRO_MAX},{"intro=",PC_INTRO,PC_INTRO_MAX},
         {"pause=",PC_PAUSE,1},{"next=",PC_NEXT,0}
     };
     static const char *const modes[]={"mode=clock","mode=date","mode=still","mode=motion"};
+    /* Slots use one-based wire IDs. Only store includes a full drawing. */
+    if (!strncmp(body,"store=",6) || !strncmp(body,"erase=",6)) {
+        if (body[6]<'1' || body[6]>'0'+(int)PC_ART_SLOTS) return (pc_command){0};
+        unsigned slot=(unsigned)(body[6]-'1');
+        if (*body=='e') return body[7] ? (pc_command){0} :
+            (pc_command){.field=PC_ERASE,.value=slot};
+        pc_art check;
+        if (strlen(body+7)!=MATRIX_COUNT || !pc_pack_art(&check,body+7)) return (pc_command){0};
+        return (pc_command){.field=PC_STORE,.value=slot,.pixels=body+7};
+    }
     /* schedule=EHHMMHHMM, atomic enable + off + wake in local time. */
     if (!strncmp(body,"schedule=",9)) {
         const char *p=body+9;
@@ -87,4 +100,7 @@ static inline void pc_preview(char *dst,const uint32_t *frame,matrix_layout layo
 }
 
 pc_command pc_web_take(void);
-void pc_web_report(const pc_state *state,const uint32_t *frame,matrix_layout layout);
+void pc_web_report(const pc_state *state,const uint32_t *frame,matrix_layout layout,
+                   const pc_art *album);
+void pc_canvas_intro(unsigned id,const pc_art *art);
+void pc_cancel_intro(void);
