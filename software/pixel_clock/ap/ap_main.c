@@ -206,9 +206,10 @@ static int pc_stream(pc_timing mode)
 }
 
 static unsigned retries;
-static int pc_present(pc_timing *mode)
+static int pc_present(pc_timing *mode,const pc_drawing *drawing)
 {
-    matrix_encode(&panel,wire);
+    if (drawing) pc_encode_drawing(&panel,drawing,wire);
+    else matrix_encode(&panel,wire);
     int rc=-10;
     for (unsigned attempt=0;attempt<5;attempt++) {
         if (attempt) ++retries;
@@ -354,10 +355,9 @@ static int pc_display(pc_timing *mode, int *voted)
         if (retry || image_changed || font_changed || (!show_image && previous!=now) ||
             status!=old_status || level!=panel.brightness) {
             panel.brightness=level;
-            if (show_image) pc_render_drawing(&panel,&image);
-            else pc_render(now,status);
+            if (!show_image) pc_render(now,status);
             int rc=pc_vote(voted);
-            if (!rc) rc=pc_present(mode);
+            if (!rc) rc=pc_present(mode,show_image ? &image : NULL);
             int release=pc_release(voted);
             if (release) return release;
             if (rc==-25) return rc;
@@ -384,8 +384,8 @@ static int pc_display(pc_timing *mode, int *voted)
 static void pc_worker(void *arg)
 {
     (void)arg;
-    BK_LOGI(PC_TAG,"CLOCK6 START P25 continuous 32x8 GRB limit=%u budget=%u\r\n",
-            MATRIX_MAX_LEVEL,MATRIX_BUDGET);
+    BK_LOGI(PC_TAG,"CLOCK6.1 START P25 continuous 32x8 GRB limit=%u budget=%u canvas_max=%u\r\n",
+            MATRIX_MAX_LEVEL,MATRIX_BUDGET,PC_CANVAS_MAX_SUM);
     pc_timing mode={0};
     int voted=0;
     int rc=pc_init();

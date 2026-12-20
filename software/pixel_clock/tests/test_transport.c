@@ -71,12 +71,24 @@ int main(void)
     assert(brightness==50);
     assert(!pc_vote(&voted));
     pending_irq=1;
-    assert(!pc_present(&mode) && frames==1 && !retries && !mask);
+    assert(!pc_present(&mode,NULL) && frames==1 && !retries && !mask);
     assert(!pending_irq && delivered_irq==1);
+    uint32_t clock_frame[MATRIX_COUNT];
+    memcpy(clock_frame,wire,sizeof(wire));
+    pc_drawing white;
+    memset(white.ink,8,sizeof(white.ink));
+    assert(!pc_present(&mode,&white));
+    for (unsigned i=0;i<MATRIX_COUNT;i++) assert(wire[i]==0x01010100u);
+    pc_render(45240,PC_SYNCED);
+    assert(!pc_present(&mode,NULL));
+    assert(!memcmp(clock_frame,wire,sizeof(wire)));
+    matrix_clear(&panel);
+    assert(!pc_present(&mode,NULL));
+    for (unsigned i=0;i<MATRIX_COUNT;i++) assert(wire[i]==0);
     freeze=1;
-    assert(pc_present(&mode)==-10 && !mask);
+    assert(pc_present(&mode,NULL)==-10 && !mask);
     freeze=0; slow=1;
-    assert(pc_present(&mode)==-11);
+    assert(pc_present(&mode,NULL)==-11);
     slow=0;
     sample=1; /* already synchronised, now offline */
     unsigned before=frames;
