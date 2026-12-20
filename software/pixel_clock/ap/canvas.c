@@ -55,6 +55,7 @@ int pc_canvas_read(pc_view *view)
                                &view->ceiling,&view->image);
     view->animated=player.period_us!=0;
     view->preset=player.preset;
+    view->paused=player.paused;
     rtos_unlock_mutex(&guard);
     return changed;
 }

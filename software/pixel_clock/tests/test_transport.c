@@ -8,13 +8,38 @@ static uint64_t sample,us;
 static unsigned cancels,canvas_exits,setup_calls;
 static pc_player player;
 static pc_view view;
+static unsigned exercise_vote,initial_requests,initial_frames;
+static void check_animation_vote(void)
+{
+    us=now/1000u;
+    if (display_ticks==0) {
+        initial_requests=requests;
+        initial_frames=frames;
+        pc_canvas_preset(1,2);
+    } else if (display_ticks==32) {
+        assert(boost && requests==initial_requests+1 && frames>=initial_frames+3);
+        pc_canvas_pause();
+    } else if (display_ticks==33) {
+        assert(!boost);
+    } else if (display_ticks==40) {
+        pc_canvas_pause();
+    } else if (display_ticks==50) {
+        assert(boost && requests==initial_requests+2);
+    } else if (display_ticks==52) {
+        pc_canvas_clock();
+    } else if (display_ticks==53) {
+        assert(!boost);
+    }
+}
 int pc_canvas_start(void){return 0;}
 void pc_canvas_clock(void){canvas_exits++;pc_player_start(&player,NULL,us);}
 void pc_canvas_preset(unsigned a,unsigned i){pc_load_preset(&player,a,i,us);}
 void pc_canvas_pause(void){pc_player_pause(&player,us);}
 int pc_canvas_read(pc_view *v){
+    if (exercise_vote) check_animation_vote();
     v->animated=player.period_us!=0;
     v->preset=player.preset;
+    v->paused=player.paused;
     return pc_player_read(&player,us,&v->revision,&v->ceiling,&v->image);
 }
 void pc_cancel_setup(void){cancels++;}
@@ -138,10 +163,71 @@ static void test_controls(void)
     assert(!options.tint && brightness==100);
 }
 
+/* Simulate a bus that is slow in two of three calibration windows. */
+static unsigned probe_calls,slow_windows;
+static uint32_t noisy(uint32_t word,uint32_t hi,uint32_t lo,unsigned spin)
+{
+    assert(!mask);
+    unsigned window=probe_calls++/65;
+    slow=(window<3 && ((1u<<window)&slow_windows));
+    uint32_t cfg=pc_fast(word,hi,lo,spin);
+    slow=0;
+    return cfg;
+}
+
+static void check_timing(pc_timing *mode)
+{
+    unsigned good=0;
+    slow_windows=6;
+    assert(pc_measure((pc_timing){noisy,0},64,&good)>PC_MAX_NS && good==1);
+    probe_calls=0;
+    slow_windows=2;
+    assert(pc_in_range(pc_measure((pc_timing){noisy,0},64,&good)) && good==2);
+    unsigned sent=frames,replayed=led_stats.replayed,late=led_stats.outliers;
+    stalls=1;
+    assert(!pc_present(mode,NULL) && frames==sent+2 && !mask);
+    assert(led_stats.replayed==replayed+1 && led_stats.outliers==late+1);
+    stalls=2;
+    assert(!pc_present(mode,NULL) && frames==sent+4 && !mask && !stalls);
+    assert(led_stats.replayed==replayed+2 && led_stats.outliers==late+3);
+    assert(led_stats.tx==frames);
+}
+
+static void check_blink(void)
+{
+    uint32_t even[MATRIX_COUNT],odd[MATRIX_COUNT];
+    for (unsigned font=0;font<FONT_COUNT;font++) {
+        options.font=font;
+        for (unsigned tint=0;tint<TINT_COUNT;tint++) {
+            options.tint=tint;
+            for (unsigned level=25;level<=100;level+=25) {
+                panel.brightness=level;
+                for (unsigned minute=0;minute<1440;minute++) {
+                    pc_render(minute*60,PC_SYNCED,0);
+                    matrix_encode(&panel,even);
+                    pc_render(minute*60+1,PC_SYNCED,0);
+                    matrix_encode(&panel,odd);
+                    for (unsigned i=0;i<MATRIX_COUNT;i++) {
+                        if (i==matrix_index(PC_LAYOUT,15,2) || i==matrix_index(PC_LAYOUT,15,4) ||
+                            i==matrix_index(PC_LAYOUT,16,2) || i==matrix_index(PC_LAYOUT,16,4)) {
+                            assert(even[i] && !odd[i]);
+                        } else assert(even[i]==odd[i]);
+                    }
+                }
+            }
+        }
+    }
+    pc_render(PC_UNSYNCED,PC_OFFLINE,0);
+    assert(!panel.hide_colon);
+    options.font=FONT_CLASSIC;
+    options.tint=0;
+}
+
 int main(void)
 {
     assert(!pc_init());
     test_controls();
+    check_blink();
     pc_timing mode={0};
     int voted=0;
     unsigned dot=matrix_index(panel.layout,31,7);
@@ -184,15 +270,19 @@ int main(void)
     matrix_clear(&panel);
     assert(!pc_present(&mode,NULL));
     for (unsigned i=0;i<MATRIX_COUNT;i++) assert(wire[i]==0);
+    check_timing(&mode);
     freeze=1;
     assert(pc_present(&mode,NULL)==-10 && !mask);
     freeze=0; slow=1;
     assert(pc_present(&mode,NULL)==-11);
     slow=0;
+    assert(!pc_release(&voted));
+    exercise_vote=1;
+    display_ticks=0;
     sample=1; /* already synchronised, now offline */
     unsigned before=frames;
     assert(pc_display(&mode,&voted)==-25 && !mask && pixels==4);
     assert(panel.brightness==50 && frames>=before+3 && !strcmp(pc_bad_stage,"send"));
     assert(!pc_release(&voted)&&!boost&&requests==releases);
-    puts("PASS: three keys, AP, modes, pause, preferences, brightness, uninterrupted frame and fault stop");
+    puts("PASS: 80640 blink pairs, keys, settings, timing jitter, bounded replay, animation boost and fault stop");
 }

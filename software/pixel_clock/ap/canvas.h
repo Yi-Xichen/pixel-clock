@@ -96,7 +96,7 @@ int pc_canvas_start(void);
 void pc_canvas_address(uint32_t address);
 void pc_canvas_clock(void);
 typedef struct {
-    unsigned revision,ceiling,animated,preset;
+    unsigned revision,ceiling,animated,preset,paused;
     pc_drawing image;
 } pc_view;
 int pc_canvas_read(pc_view *view);

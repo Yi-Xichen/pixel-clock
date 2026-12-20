@@ -19,6 +19,7 @@ typedef struct {
     pixel_rgb pixels[MATRIX_COUNT];  /* physical order, zero based from DIN */
     matrix_layout layout;
     unsigned brightness;            /* 0..100 percent of the limited values */
+    unsigned hide_colon;            /* reserve the same budget in both phases */
 } matrix_t;
 
 static inline unsigned matrix_index(matrix_layout layout, unsigned x, unsigned y)
@@ -37,6 +38,7 @@ static inline unsigned matrix_index(matrix_layout layout, unsigned x, unsigned y
 
 static inline void matrix_clear(matrix_t *m)
 {
+    m->hide_colon=0;
     for (unsigned i=0; i<MATRIX_COUNT; ++i) m->pixels[i]=(pixel_rgb){0,0,0};
 }
 
@@ -87,6 +89,16 @@ static inline void matrix_encode(const matrix_t *m, uint32_t out[MATRIX_COUNT])
         uint32_t r=matrix_scale(p.r,num,den,&rr);
         uint32_t b=matrix_scale(p.b,num,den,&br);
         out[i]=(g<<24)|(r<<16)|(b<<8);
+    }
+    /* Blank only after quantization. Omitting the dots before scaling would
+     * change the budget and channel carries of unrelated digit pixels. */
+    if (m->hide_colon) {
+        for (unsigned x=15;x<=16;x++) {
+            for (unsigned y=2;y<=4;y+=2) {
+                unsigned i=matrix_index(m->layout,x,y);
+                if (i<MATRIX_COUNT) out[i]=0;
+            }
+        }
     }
 }
 
@@ -147,12 +159,11 @@ static inline void matrix_pair(matrix_t *m,unsigned left,unsigned right,clock_fo
 static inline void matrix_clock(matrix_t *m, unsigned seconds, clock_font font)
 {
     matrix_pair(m,(seconds/3600u)%24u,(seconds/60u)%60u,font);
-    if (!(seconds & 1u)) {
-        for (unsigned x=15; x<=16; ++x) {
-            set_pixel(m,x,2,4,1,0);
-            set_pixel(m,x,4,4,1,0);
-        }
+    for (unsigned x=15; x<=16; ++x) {
+        set_pixel(m,x,2,4,1,0);
+        set_pixel(m,x,4,4,1,0);
     }
+    m->hide_colon=seconds & 1u;
 }
 
 #endif

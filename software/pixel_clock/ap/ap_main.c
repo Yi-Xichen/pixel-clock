@@ -34,7 +34,7 @@
 
 static matrix_t panel={.layout=PC_LAYOUT,.brightness=PC_BRIGHTNESS};
 static uint32_t wire[MATRIX_COUNT];
-typedef void (*pc_shift_fn)(uint32_t, uint32_t, uint32_t, unsigned);
+typedef uint32_t (*pc_shift_fn)(uint32_t, uint32_t, uint32_t, unsigned);
 typedef struct { pc_shift_fn shift; unsigned spin; } pc_timing;
 
 static uint32_t pc_low;
@@ -54,40 +54,47 @@ static inline void pc_restore(uint32_t old)
 }
 static inline void pc_write(uint32_t v) { PC_P25=v; }
 
-/* Four stores per bit: HLLL or HHLL. Extract the next GRB bit without
- * data-dependent branches. Place it on the GPIO output bit only.
+/* Four peripheral accesses per bit. The 24th bit ends with a GPIO
+ * read in place of the redundant fourth LOW store. The third store has
+ * already driven LOW, so the guard does not add a fifth bus access
+ * between pixels. Return the sample in the consumed data register.
+ * Extract the next GRB bit without data-dependent branches.
+ * Place it on the GPIO output bit only.
  * For calibration both levels equal LOW and the GRB word is zero. */
 #define PC_SLOT(value, pad) "str.w %[" #value "], [%[port]]\n\t" pad
-#define PC_BIT(pad) \
+#define PC_BIT_HEAD(pad) \
     PC_SLOT(hi, pad) \
     "lsr.w %[tmp], %[data], #31\n\t" \
     "orr.w %[tmp], %[lo], %[tmp], lsl #1\n\t" \
-    PC_SLOT(tmp, pad) PC_SLOT(lo, pad) \
+    PC_SLOT(tmp, pad) PC_SLOT(lo, pad)
+#define PC_BIT(pad) PC_BIT_HEAD(pad) \
     "lsl.w %[data], %[data], #1\n\t" \
     PC_SLOT(lo, pad)
 #define PC_DELAY "mov.w %[tmp], %[spin]\n\t" \
                  "1: subs.n %[tmp], %[tmp], #1\n\t" "bne.n 1b\n\t"
 
-#ifndef __IRAM_SEC
-#define __IRAM_SEC
-#endif
+/* The BK7258 AP linker script copies .iram into internal instruction RAM. */
+#define PC_RAM_FN __attribute__((section(".iram"),noinline,aligned(4)))
 #define PC_WRITER(name, pad) \
-    __IRAM_SEC __attribute__((noinline)) \
-    static void name(uint32_t word, uint32_t high, uint32_t low, unsigned count) \
+    PC_RAM_FN \
+    static uint32_t name(uint32_t word, uint32_t high, uint32_t low, unsigned count) \
     { \
         uint32_t scratch; \
         __asm volatile( \
-            ".balign 4\n\t.rept 24\n\t" PC_BIT(pad) ".endr\n\t" \
+            ".balign 4\n\t.rept 23\n\t" PC_BIT(pad) ".endr\n\t" \
+            PC_BIT_HEAD(pad) "ldr.w %[data], [%[port]]\n\t" pad \
             : [tmp] "=&l"(scratch), [data] "+&r"(word) \
             : [port] "r"(&PC_P25), [hi] "r"(high), [lo] "r"(low), \
               [spin] "r"(count) \
             : "cc", "memory"); \
+        return word; \
     }
 PC_WRITER(pc_fast, "")
 PC_WRITER(pc_pad4, ".rept 4\n\tnop\n\t.endr\n\t")
 PC_WRITER(pc_pad8, ".rept 8\n\tnop\n\t.endr\n\t")
 PC_WRITER(pc_spin, PC_DELAY)
 #else
+#define PC_RAM_FN
 #include "../tests/mock_sdk.h"
 #endif
 
@@ -117,9 +124,8 @@ static int pc_init(void)
     return 0;
 }
 
-/* Latch the first failing read, including inside the IRQ-masked check.
- * Report it after restoring interrupts. Never use the disabled input as
- * evidence of a voltage at the pad. */
+/* Latch a configuration fault. The disabled input cannot establish
+ * the voltage at the pad. */
 static inline int pc_gpio_ready(const char *stage)
 {
     if (pc_bad_stage) return 0;
@@ -130,11 +136,22 @@ static inline int pc_gpio_ready(const char *stage)
     return 0;
 }
 
-/* Time many single-pixel writes with interrupts enabled and P25 held LOW.
- * This includes call overhead and is only an estimate of the slot width. */
-static unsigned pc_measure(pc_timing mode, unsigned repeats)
+static int pc_in_range(unsigned ns)
 {
-    unsigned best=0;
+    return ns>=PC_MIN_NS && ns<=PC_MAX_NS;
+}
+
+static struct {
+    unsigned tx,rejected,replayed,outliers,slot,last_us;
+    uint64_t next_log;
+} led_stats;
+
+/* Calibration runs with interrupts enabled and the pin held LOW.
+ * A single fast outlier must not hide two slow samples. Zero is invalid. */
+static unsigned pc_measure(pc_timing mode,unsigned repeats,unsigned *good)
+{
+    unsigned samples[3]={0},valid=0;
+    *good=0;
     for (unsigned k=0;k<3;k++) {
         if (!pc_gpio_ready("measure")) return 0;
         mode.shift(0,pc_low,pc_low,mode.spin);
@@ -144,23 +161,24 @@ static unsigned pc_measure(pc_timing mode, unsigned repeats)
         if (us<50u || us>100000u) continue;
         unsigned slots=repeats*PC_SLOTS;
         unsigned ns=((unsigned)us*1000u+slots/2u)/slots;
-        if (!best || ns<best) best=ns;
+        if (pc_in_range(ns)) ++*good;
+        unsigned i=valid++;
+        while (i && ns<samples[i-1]) {
+            samples[i]=samples[i-1];
+            i--;
+        }
+        samples[i]=ns;
     }
-    return best;
-}
-
-static int pc_in_range(unsigned ns)
-{
-    return ns>=PC_MIN_NS && ns<=PC_MAX_NS;
+    return valid>=2 ? samples[1] : 0;
 }
 
 static int pc_tune(pc_timing *mode)
 {
     static const pc_shift_fn fixed[]={pc_fast,pc_pad4,pc_pad8};
-    unsigned ns=0;
+    unsigned ns=0,good=0;
     for (unsigned i=0;i<sizeof(fixed)/sizeof(fixed[0]);i++) {
         *mode=(pc_timing){fixed[i],0};
-        ns=pc_measure(*mode,96);
+        ns=pc_measure(*mode,96,&good);
         if (!i) { BK_LOGI(PC_TAG,"CLOCK5.2 FAST slot=%u ns\r\n",ns); }
         if (!ns) return -10;
         if (!i && ns>PC_MAX_NS) return -11;
@@ -176,7 +194,7 @@ static int pc_tune(pc_timing *mode)
     while (left<=right) {
         unsigned mid=(left+right)/2;
         *mode=(pc_timing){pc_spin,mid};
-        ns=pc_measure(*mode,64);
+        ns=pc_measure(*mode,64,&good);
         if (!ns) return -10;
         if (pc_in_range(ns)) break;
         if (ns<PC_MIN_NS) left=mid+1;
@@ -188,19 +206,21 @@ static int pc_tune(pc_timing *mode)
 
 /* At 800 kbit/s the 256-pixel payload takes about 7.68 ms.
  * Keep the reset, calibration and logging outside this local IRQ mask. */
-#ifndef PC_TEST
-__IRAM_SEC
-#endif
+PC_RAM_FN
 static int pc_stream(pc_timing mode)
 {
     const uint32_t hi=pc_low|PC_OUT;
     uint32_t old=pc_mask();
+    uint32_t reg=PC_P25;
     for (unsigned i=0;i<MATRIX_COUNT;i++) {
-        if (!pc_gpio_ready("send")) {
-            pc_restore(old);
-            return -25;
-        }
-        mode.shift(wire[i],hi,pc_low,mode.spin);
+        if ((reg^pc_low)&PC_CFG_MASK) break;
+        reg=mode.shift(wire[i],hi,pc_low,mode.spin);
+    }
+    if ((reg^pc_low)&PC_CFG_MASK) {
+        pc_restore(old);
+        pc_bad_reg=reg;
+        pc_bad_stage="send";
+        return -25;
     }
     pc_write(pc_low);
     pc_restore(old);
@@ -218,22 +238,41 @@ static int pc_present(pc_timing *mode,const pc_drawing *drawing)
                 wire[i]=(wire[i]<<8)|((wire[i]>>16)&0xff00u);
     } else matrix_encode(&panel,wire);
     int rc=-10;
+    unsigned replay=0,good=0;
     for (unsigned attempt=0;attempt<5;attempt++) {
         if (attempt) ++retries;
         rtos_delay_milliseconds(2); /* reset/latch also before restarting at LED 1 */
         if (!mode->shift) {
             rc=pc_tune(mode);
             if (pc_bad_stage) return -25;
-            if (rc) { mode->shift=NULL; continue; }
+            if (rc) { ++led_stats.rejected; mode->shift=NULL; continue; }
         }
-        unsigned ns=pc_measure(*mode,64);
+        unsigned ns=pc_measure(*mode,64,&good);
         if (pc_bad_stage) return -25;
-        if (!pc_in_range(ns)) {
+        led_stats.slot=ns;
+        if (good<2 || !pc_in_range(ns)) {
+            ++led_stats.rejected;
             rc=ns ? -14 : -10;
             mode->shift=NULL;
             continue;
         }
-        return pc_stream(*mode);
+        /* Keep both RTC reads outside PRIMASK. This is a coarse elapsed
+         * time guard, not a decoder. Scheduling can also extend the window. */
+        uint64_t start=bk_aon_rtc_get_us();
+        rc=pc_stream(*mode);
+        if (rc) return rc;
+        uint64_t elapsed=bk_aon_rtc_get_us()-start;
+        ++led_stats.tx;
+        led_stats.last_us=(unsigned)elapsed;
+        if (replay) ++led_stats.replayed;
+        unsigned expected=(ns*PC_SLOTS*MATRIX_COUNT+500u)/1000u;
+        unsigned margin=expected/25u+64u;
+        if (elapsed>=expected-margin && elapsed<=expected+margin) return 0;
+        ++led_stats.outliers;
+        /* At most one extra frame, with a new reset gap and timing check. */
+        if (replay || attempt==4) return 0;
+        replay=1;
+        rc=-14;
     }
     return rc;
 }
@@ -256,6 +295,16 @@ static int pc_release(int *voted)
     if (rc==BK_OK) *voted=0;
     else { BK_LOGE(PC_TAG,"CLOCK5.2 release rc=%d\r\n",rc); }
     return rc;
+}
+
+static void pc_led_report(uint64_t now)
+{
+    if (!led_stats.next_log) led_stats.next_log=now+10000000u;
+    if (now<led_stats.next_log) return;
+    led_stats.next_log=now+60000000u;
+    BK_LOGI(PC_TAG,"CLOCK7.1 LED tx=%u reject=%u outlier=%u replay=%u slot_ns=%u frame_us=%u\r\n",
+            led_stats.tx,led_stats.rejected,led_stats.outliers,led_stats.replayed,
+            led_stats.slot,led_stats.last_us);
 }
 
 static unsigned brightness=PC_BRIGHTNESS;
@@ -433,6 +482,9 @@ static int pc_display(pc_timing *mode, int *voted)
         unsigned level=__atomic_load_n(&brightness,__ATOMIC_RELAXED);
         if (show_image) level=(level*view.ceiling+99u)/100u;
         if (asleep) level=0;
+        /* Keep one frequency vote across consecutive animation frames only. */
+        int playing=level && show_image && view.animated && !view.paused;
+        pc_led_report(rtc);
         unsigned date=date_mode ? pc_month_day(sample,rtc) : 0;
         int tick=date_mode ? date!=last_date : now!=previous;
         if (retry || level!=panel.brightness || (level && (image_changed || key_changed ||
@@ -441,8 +493,10 @@ static int pc_display(pc_timing *mode, int *voted)
             if (!show_image) pc_render(now,status,date);
             int rc=pc_vote(voted);
             if (!rc) rc=pc_present(mode,show_image ? &view.image : NULL);
-            int release=pc_release(voted);
-            if (release) return release;
+            if (rc || !playing) {
+                int release=pc_release(voted);
+                if (release) return release;
+            }
             if (rc==-25) return rc;
             if (rc) {
                 /* Recalibrate before the next display attempt. */
@@ -461,6 +515,10 @@ static int pc_display(pc_timing *mode, int *voted)
             last_date=date;
             old_status=status;
         }
+        if (!playing && *voted) {
+            int release=pc_release(voted);
+            if (release) return release;
+        }
         rtos_delay_milliseconds(20);
     }
 }
@@ -468,7 +526,7 @@ static int pc_display(pc_timing *mode, int *voted)
 static void pc_worker(void *arg)
 {
     (void)arg;
-    BK_LOGI(PC_TAG,"CLOCK7 START P25 continuous 32x8 GRB limit=%u budget=%u canvas_max=%u\r\n",
+    BK_LOGI(PC_TAG,"CLOCK7.1 START P25 continuous 32x8 GRB limit=%u budget=%u canvas_max=%u\r\n",
             MATRIX_MAX_LEVEL,MATRIX_BUDGET,PC_CANVAS_MAX_SUM);
     pc_timing mode={0};
     int voted=0;

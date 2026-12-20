@@ -55,17 +55,20 @@ int bk_pm_module_vote_cpu_freq(int d,int f){
     return 0;
 }
 uint64_t bk_aon_rtc_get_us(void){assert(!mask);now+=530;return freeze?0:now/30518*30518/1000;}
-static void pc_fast(uint32_t word,uint32_t hi,uint32_t lo,unsigned spin){
+static unsigned stalls;
+static uint32_t pc_fast(uint32_t word,uint32_t hi,uint32_t lo,unsigned spin){
     assert(!spin && lo==0x30100);
     now+=96*(boost&&!slow?312:407);
-    if(!mask){assert(hi==lo&&!word);return;}
+    if(!mask){assert(hi==lo&&!word);return fake_reg;}
     assert(hi==0x30102 && boost);
     if(!pixels)assert(now-prev>300000);
     prev=now;
     assert(pixels<256 && word==wire[pixels]);
     pixels++;group++;
     if(fault && pixels==4)fake_reg|=64;
+    if (pixels==100 && stalls) { now+=700000; stalls--; }
     if(pixels==256)frames++;
+    return fake_reg;
 }
 #define pc_pad4 pc_fast
 #define pc_pad8 pc_fast
