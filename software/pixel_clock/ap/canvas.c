@@ -25,7 +25,7 @@ static pc_art web_art[PC_ART_SLOTS];
 static unsigned taken,ready;
 static pc_state latest;
 static char preview_rgb[MATRIX_COUNT*3+1];
-static char response[1280];
+static char response[1600];
 static uint64_t boot_us;
 
 pc_command pc_web_take(void)
@@ -66,7 +66,11 @@ static int apply_command(pc_command cmd)
         mailbox=cmd;
         /* The HTTP request buffer may be reused after a timeout. Keep
          * pixel data owned by the mailbox until the display task replies. */
-        if (cmd.field==PC_STORE) {
+        if (cmd.field==PC_WEATHER) {
+            /* Validated coordinates plus a maximum of 96 hex digits. */
+            memcpy(mailbox_pixels,cmd.pixels,strlen(cmd.pixels)+1);
+            mailbox.pixels=mailbox_pixels;
+        } else if (cmd.field==PC_STORE) {
             memcpy(mailbox_pixels,cmd.pixels,sizeof(mailbox_pixels));
             mailbox.pixels=mailbox_pixels;
         }
@@ -197,6 +201,10 @@ static int state_json(const char *ip)
     uint64_t sample=pc_time_sample();
     uint64_t now=bk_aon_rtc_get_us();
     int signal=signal_dbm(now);
+    wx_state wx;
+    wx_read(&wx);
+    uint32_t utc=wx_utc(sample,now);
+    unsigned quality=wx_quality(&wx,utc,pc_network_status());
     if (rtos_lock_mutex(&guard)!=BK_OK) return 0;
     pc_state v=latest;
     /* Copy the pixel string to the far end of the response buffer. */
@@ -212,11 +220,17 @@ static int state_json(const char *ip)
         "\"level\":%u,\"h12\":%u,\"blink\":%u,\"power\":%u,\"mode\":%u,"
         "\"boot\":%u,\"effect\":%u,\"intro\":%u,\"filled\":%u,"
         "\"timer\":%u,\"off\":%u,\"wake\":%u,"
+        "\"weather\":%u,\"wxOn\":%u,\"wxName\":\"%s\",\"lat\":%d,\"lon\":%d,"
+        "\"quality\":%u,\"temp\":%d,\"code\":%u,\"day\":%u,\"stamp\":%u,\"wxFail\":%u,"
+        "\"wxRc\":%d,\"wxVerify\":%u,\"wxAlert\":%u,"
         "\"preset\":%u,\"paused\":%u,\"save\":%u,\"rgb\":\"",
         ip,signal,(unsigned)((now-boot_us)/1000000u),pc_local_seconds(sample,now),
         pc_month_day(sample,now),pc_network_status()==PC_SYNCED ? 1u : 0u,
         v.font,v.tint,v.level,v.h12,v.blink,v.power,v.mode,
-        v.boot,v.effect,v.intro,v.filled,v.timer,v.off,v.wake,v.preset,v.paused,v.save);
+        v.boot,v.effect,v.intro,v.filled,v.timer,v.off,v.wake,
+        v.weather,wx.city.enabled,wx.city.name,(int)wx.city.lat,(int)wx.city.lon,
+        quality,wx.data.degrees,wx.data.code,wx.data.day,wx.data.stamp,wx.failed,
+        wx.result,(unsigned)wx.verify_flags,wx.alert,v.preset,v.paused,v.save);
     if (n<=0 || (size_t)n+3u>room) return 0;
     memmove(response+n,pixels,sizeof(preview_rgb)-1);
     memcpy(response+n+sizeof(preview_rgb)-1,"\"}",3);

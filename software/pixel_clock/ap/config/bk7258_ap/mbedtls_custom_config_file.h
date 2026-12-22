@@ -70,7 +70,11 @@
  #define MBEDTLS_RSA_C
  #define MBEDTLS_SHA1_C
  #define MBEDTLS_SHA256_C
- //#define MBEDTLS_SHA512_C
+ /* Keep the AP lite profile and accept SHA-384 chains and PSS signatures. */
+ #define MBEDTLS_SHA384_C
+ #define MBEDTLS_SHA512_C
+ #define MBEDTLS_PKCS1_V21
+ #define MBEDTLS_X509_RSASSA_PSS_SUPPORT
  #define MBEDTLS_SSL_CLI_C
  #define MBEDTLS_SSL_TLS_C
  #define MBEDTLS_X509_USE_C
@@ -81,6 +85,7 @@
  
  #ifndef MBEDTLS_PLATFORM_SNPRINTF_ALT
  #define MBEDTLS_PLATFORM_SNPRINTF_ALT
+ #endif
 
  
  #define MBEDTLS_THREADING_ALT
@@ -98,7 +103,6 @@
  //#define MBEDTLS_PLATFORM_FREE_MACRO            os_free /**< Default free macro to use, can be undefined. See MBEDTLS_PLATFORM_STD_FREE for requirements. */
  #define MBEDTLS_PLATFORM_PRINTF_MACRO        os_printf /**< Default printf macro to use, can be undefined */
  
- #endif //CONFIG_FULL_MBEDTLS
  
  #ifdef CRYPTO_NV_SEED
  #include "tfm_mbedcrypto_config_extra_nv_seed.h"

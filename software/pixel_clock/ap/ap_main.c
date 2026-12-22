@@ -16,6 +16,7 @@
 #include "control.h"
 #include "clock_app.h"
 #include "keys.h"
+#include "weather_draw.h"
 
 #define PC_TAG "matrix"
 #define PC_LAYOUT COLUMN_SNAKE
@@ -495,7 +496,8 @@ typedef struct { uint8_t version,font,tint,level,h12,blink; } pc_options;
 static pc_options options={2,FONT_CLASSIC,0,3,0,1};
 static pc_options saved_options;
 static uint64_t save_due;
-static unsigned date_mode,asleep,save_failed;
+static enum pc_mode page_mode=PC_CLOCK;
+static unsigned asleep,save_failed;
 
 static const char *const art_keys[PC_ART_SLOTS]={"pc_art1_v1","pc_art2_v1","pc_art3_v1"};
 #define BOOT_ENV "pc_boot_v2"
@@ -681,6 +683,7 @@ static void pc_save_options(uint64_t now)
 
 static void pc_render(unsigned sec,enum pc_status status,unsigned mmdd)
 {
+    int date_mode=page_mode==PC_DATE;
     if (status==PC_SETUP) {
         static const uint8_t ap[]={0x7e,9,9,9,0x7e,0,0,0x7f,9,9,9,6};
         matrix_clear(&panel);
@@ -727,17 +730,18 @@ static int pc_action(unsigned key,pc_gesture action,enum pc_status status,
     BK_LOGI(PC_TAG,"CLOCK7 KEY%u action=%u\r\n",key,(unsigned)action);
     if (key==1) {
         if (action!=PC_KEY_TAP || view->animated) {
-            date_mode=0;
+            page_mode=PC_CLOCK;
             pc_canvas_clock();
             if (action==PC_KEY_HOLD) pc_request_setup();
         } else if (view->ceiling) {
             pc_canvas_preset(1,0);
-        } else if (date_mode) {
+        } else if (page_mode==PC_WEATHER_MODE) {
             pc_canvas_preset(0,0);
         } else {
-            date_mode=1;
+            page_mode=page_mode==PC_DATE ? PC_WEATHER_MODE : PC_DATE;
         }
     } else if (key==2) {
+        if (page_mode==PC_WEATHER_MODE && !view->ceiling) return 0;
         if (action==PC_KEY_HOLD) {
             if (view->animated) pc_canvas_pause();
             return 0; /* Freeze the latched frame without another transmission. */
@@ -769,7 +773,7 @@ static int pc_poll_keys(enum pc_status status,const pc_view *view,uint64_t now)
     if (setup!=was_setup) {
         memset(keys,0,sizeof(keys));
         was_setup=setup;
-        if (setup) { asleep=0; date_mode=0; }
+        if (setup) { asleep=0; page_mode=PC_CLOCK; }
     }
     int changed=0;
     for (unsigned i=0;i<(setup ? 1u : 3u);i++) {
@@ -801,6 +805,7 @@ static int pc_apply_command(pc_command cmd,const pc_view *view,uint64_t rtc)
         options.level=cmd.value;
         pc_set_brightness(25u*(options.level+1u));
         break;
+    case PC_WEATHER: wx_save(cmd.pixels); return 0;
     case PC_STORE: pc_save_art(cmd.value,cmd.pixels); return 0;
     case PC_ERASE: pc_save_art(cmd.value,NULL); return 0;
     case PC_BOOT: pc_set_boot(cmd.value,cmd.effect); return 0;
@@ -808,7 +813,7 @@ static int pc_apply_command(pc_command cmd,const pc_view *view,uint64_t rtc)
     case PC_SCHEDULE: pc_store_plan(cmd.plan); return 0;
     case PC_POWER: asleep=!cmd.value; return 1;
     case PC_MODE:
-        if (cmd.value==PC_CLOCK || cmd.value==PC_DATE) pc_canvas_clock();
+        if (cmd.value==PC_CLOCK || cmd.value==PC_DATE || cmd.value==PC_WEATHER_MODE) pc_canvas_clock();
         else pc_canvas_preset(cmd.value==PC_MOTION,0);
         return 1;
     case PC_NEXT:
@@ -823,15 +828,16 @@ static int pc_apply_command(pc_command cmd,const pc_view *view,uint64_t rtc)
     return cmd.field==PC_LEVEL || !view->ceiling;
 }
 
+static unsigned weather_frame;
 static void pc_report_ui(const pc_view *view,int sent)
 {
     pc_state state={
-        .boot=boot_id,.effect=boot_effect,.intro=view->intro,
+        .boot=boot_id,.effect=boot_effect,.intro=view->intro,.weather=!!weather_frame,
         .timer=daily.enabled,.off=pc_off_minute(daily),.wake=pc_wake_minute(daily),
         .font=options.font,.tint=options.tint,.level=options.level,
         .h12=options.h12,.blink=options.blink,.power=!asleep,
         .mode=view->ceiling ? (view->animated ? PC_MOTION : PC_STILL) :
-              (date_mode ? PC_DATE : PC_CLOCK),
+              page_mode,
         .preset=view->preset,.paused=view->paused,
         .save=save_failed ? 2u : save_due ? 1u : 0u
     };
@@ -863,6 +869,9 @@ static int pc_display(pc_timing *mode, int *voted)
     enum pc_status old_status=PC_JOINING;
     pc_view view={0};
     unsigned last_date=0,pending_intro=boot_id;
+    uint64_t weather_start=0;
+    unsigned last_quality=0;
+    wx_sample last_weather={0};
     uint64_t intro_deadline=bk_aon_rtc_get_us()+15000000u;
     int retry=0;
     while (1) {
@@ -883,23 +892,43 @@ static int pc_display(pc_timing *mode, int *voted)
         int image_changed=pc_canvas_read(&view);
         if (view.animated && view.paused!=was_paused)
             BK_LOGI(PC_TAG,"CLOCK" PC_VERSION " ANIM paused=%u tx=%u\r\n",view.paused,led_stats.tx);
-        if (revision!=view.revision) date_mode=rotation=0;
-        if (command.field==PC_MODE && status!=PC_SETUP) date_mode=command.value==PC_DATE;
+        if (revision!=view.revision) { page_mode=PC_CLOCK; rotation=0; }
+        if (command.field==PC_MODE && status!=PC_SETUP && !view.ceiling)
+            page_mode=(enum pc_mode)command.value;
+        int date_mode=page_mode==PC_DATE;
         int show_image=view.ceiling && status!=PC_SETUP;
         unsigned level=__atomic_load_n(&brightness,__ATOMIC_RELAXED);
         if (show_image) level=(level*view.ceiling+99u)/100u;
         if (asleep) level=0;
+        wx_state weather;
+        wx_read(&weather);
+        unsigned quality=wx_quality(&weather,wx_utc(sample,rtc),status);
+        int manual=level && page_mode==PC_WEATHER_MODE && !show_image && status!=PC_SETUP;
+        wx_manual(manual);
+        unsigned phase=wx_phase(&weather_start,rtc,level && quality && weather.city.enabled &&
+            !show_image && page_mode==PC_CLOCK && status!=PC_SETUP && !key_changed &&
+            command.field!=PC_MODE && command.field!=PC_WEATHER && revision==view.revision);
+        /* Pinned weather is static. Redraw only for a changed value or cache marker. */
+        unsigned next_frame=manual ? 21u : phase;
+        int weather_changed=next_frame!=weather_frame || (manual &&
+            (last_quality!=quality || last_weather.degrees!=weather.data.degrees ||
+             last_weather.code!=weather.data.code || last_weather.day!=weather.data.day));
+        weather_frame=next_frame;
+        last_quality=quality;
+        last_weather=weather.data;
         /* Keep one frequency vote across consecutive animation frames only. */
-        int playing=level && show_image && view.animated && !view.paused;
+        int playing=phase || (level && show_image && view.animated && !view.paused);
         pc_led_report(rtc);
         unsigned date=date_mode ? pc_month_day(sample,rtc) : 0;
         int tick=date_mode ? date!=last_date :
                  options.blink ? now!=previous : now/60u!=previous/60u;
         int sent=0;
-        if (retry || level!=panel.brightness || (level && (image_changed || key_changed ||
-            (!show_image && tick) || status!=old_status))) {
+        if (retry || weather_changed || level!=panel.brightness || (level && (image_changed || key_changed ||
+            (!weather_frame && !show_image && tick) || status!=old_status))) {
             panel.brightness=level;
-            if (!show_image) pc_render(now,status,date);
+            if (manual && !quality) wx_placeholder(&panel);
+            else if (weather_frame) wx_draw(&panel,&weather.data,manual?0:phase-1,quality);
+            else if (!show_image) pc_render(now,status,date);
             int rc=pc_vote(voted);
             if (!rc) rc=pc_present(mode,show_image ? &view.image : NULL);
             if (rc || !playing) {
@@ -986,7 +1015,9 @@ int main(void)
     pc_load_options();
     pc_load_plan();
     pc_load_art();
-    int rc=pc_canvas_start();
+    int rc=wx_start();
+    if (rc!=BK_OK) { BK_LOGE(PC_TAG,"weather thread failed %d\r\n",rc); }
+    rc=pc_canvas_start();
     if (rc!=BK_OK) { BK_LOGE(PC_TAG,"CLOCK6 canvas thread failed %d\r\n",rc); }
     rc=pc_network_start();
     if (rc!=BK_OK) { BK_LOGE(PC_TAG,"CLOCK5.2 network thread failed %d\r\n",rc); }

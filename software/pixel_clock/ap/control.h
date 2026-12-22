@@ -1,13 +1,15 @@
 #pragma once
 #include "art.h"
 
-#define PC_VERSION "8.2.1"
+#include "weather.h"
+
+#define PC_VERSION "8.3.2"
 enum pc_field {
     PC_NONE, PC_FONT, PC_TINT, PC_LEVEL, PC_H12, PC_BLINK, PC_POWER,
     PC_MODE, PC_PAUSE, PC_NEXT, PC_SCHEDULE,
-    PC_STORE, PC_ERASE, PC_BOOT, PC_INTRO
+    PC_STORE, PC_ERASE, PC_BOOT, PC_INTRO, PC_WEATHER
 };
-enum pc_mode { PC_CLOCK, PC_DATE, PC_STILL, PC_MOTION };
+enum pc_mode { PC_CLOCK, PC_DATE, PC_STILL, PC_MOTION, PC_WEATHER_MODE };
 /* Six byte EasyFlash record, independent of the style preferences. */
 typedef struct { uint8_t version,enabled,off_h,off_m,wake_h,wake_m; } pc_schedule;
 typedef struct {
@@ -32,7 +34,7 @@ static inline uint8_t pc_pair(const char *p)
 }
 
 typedef struct {
-    unsigned timer,off,wake,boot,effect,intro,filled;
+    unsigned timer,off,wake,boot,effect,intro,filled,weather;
     unsigned font,tint,level,h12,blink,power,mode,preset,paused,save;
 } pc_state;
 
@@ -49,7 +51,12 @@ static inline pc_command pc_parse_command(const char *body)
         {"h12=",PC_H12,1},{"blink=",PC_BLINK,1},{"power=",PC_POWER,1},
         {"pause=",PC_PAUSE,1},{"next=",PC_NEXT,0}
     };
-    static const char *const modes[]={"mode=clock","mode=date","mode=still","mode=motion"};
+    static const char *const modes[]={"mode=clock","mode=date","mode=still","mode=motion","mode=weather"};
+    if (!strncmp(body,"weather=",8)) {
+        wx_city check;
+        if (!wx_parse_city(body+8,&check)) return (pc_command){0};
+        return (pc_command){.field=PC_WEATHER,.pixels=body+8};
+    }
     /* One update for both selectors. V8.2 pages send just the ID. */
     if (!strncmp(body,"boot=",5) || !strncmp(body,"intro=",6)) {
         enum pc_field field=*body=='b' ? PC_BOOT : PC_INTRO;

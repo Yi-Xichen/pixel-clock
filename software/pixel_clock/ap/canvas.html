@@ -42,7 +42,7 @@ canvas{display:block;width:100%;height:auto;aspect-ratio:4}
 .split{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0}
 .choices{display:grid;grid-template-columns:repeat(var(--n,2),minmax(0,1fr))}
 .choices button{padding:7px 4px}
-#modes{margin-top:19px;--n:4}
+#modes{margin-top:19px;--n:5}
 #modes button{flex-direction:column;gap:6px;padding:12px 0;font-size:13px}
 #modes svg{width:22px;height:22px}
 #level{--n:4;margin-top:10px}
@@ -164,6 +164,15 @@ details p{margin:10px 0}
  .slot button{padding:7px 1px}.slot .load{font-size:12px}
  .load canvas{padding:2px}
 }
+#weatherPanel h2 svg{margin-right:7px}
+#weatherPanel .wxNow{margin:16px 0 4px;align-items:baseline;flex-wrap:wrap}
+#wxCity{overflow-wrap:anywhere}#wxValue{color:var(--mint);font-size:20px;white-space:nowrap}
+.wxLine{display:flex;gap:9px;margin:16px 0 8px}
+#wxQuery,#wxResults{min-width:0;width:100%;font:inherit;font-size:16px;color:var(--text);background:#0d131c;border:1px solid #343f4d;border-radius:9px;padding:10px}
+#wxFind,#wxSave{flex:none;min-height:44px}
+#wxHint{color:#ffcb88;margin-top:6px;overflow-wrap:anywhere}
+.wxFoot{margin-top:14px}.wxFoot a{color:var(--mint)}
+#weatherPanel input:focus{outline:2px solid var(--mint)}
 </style>
 <main>
 <header>
@@ -184,6 +193,7 @@ details p{margin:10px 0}
    <div id="modes" class="choices" role="group" aria-label="显示模式">
     <button data-set="mode=clock" data-icon="clock">时钟</button>
     <button data-set="mode=date" data-icon="date">日期</button>
+    <button data-set="mode=weather" data-icon="weather">天气</button>
     <button data-set="mode=still" data-icon="image">静态图</button>
     <button data-set="mode=motion" data-icon="play">动画</button>
    </div>
@@ -201,6 +211,19 @@ details p{margin:10px 0}
    <div class="row field"><h3>冒号闪烁</h3><button id="blink" role="switch" aria-label="冒号闪烁" aria-checked="false"></button></div>
   </section>
  </div>
+ <section class="card daily" id="weatherPanel" aria-label="天气轮播">
+  <div class="row"><h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 14a4 4 0 0 1 5-6 6 6 0 0 1 11 4 4 4 0 0 1-1 8H6a3 3 0 0 1-1-6ZM5 2v2M1 7h2M10 3 9 4"/></svg>天气轮播</h2><button id="wxOn" role="switch" aria-label="开启天气轮播" aria-checked="false"></button></div>
+  <div class="row wxNow"><strong id="wxCity">尚未设置城市</strong><strong id="wxValue">—</strong></div>
+  <p id="wxStatus">读取天气设置中…</p>
+  <form id="wxSearch" class="wxLine">
+   <input id="wxQuery" type="search" maxlength="48" placeholder="输入城市或区县，例如杭州" aria-label="城市或区县" required>
+   <button id="wxFind" type="submit">搜索</button>
+  </form>
+  <select id="wxResults" aria-label="选择城市" hidden></select>
+  <p id="wxHint" role="status"></p>
+  <div class="row wxFoot"><small>时钟 30 秒 · 天气 5 秒<br>数据来自 <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> · GeoNames</small>
+   <button class="primary" id="wxSave" disabled>保存天气</button></div>
+ </section>
  <section class="card daily" aria-label="每日定时">
   <div class="row"><h2 data-icon="moon">每日定时 <small>北京时间</small></h2><button id="timer" role="switch" aria-checked="false" aria-label="开启每日定时"></button></div>
   <div class="hours">
@@ -557,6 +580,7 @@ el('clear').onclick=()=>{
   replaceDrawing(new Uint8Array(256),null,'画布已清空，点击「显示到灯板」可熄灭像素。');
 };
 const icons={
+ weather:'M6 18a4 4 0 1 1 1-8 6 6 0 0 1 11 1 3.5 3.5 0 1 1 0 7ZM5 3v2M1 8h2M10 4 9 5',
  sliders:'M3 6h4m4 0h10M3 18h10m4 0h4M7 4h4v4H7zM13 16h4v4h-4z',
  brush:'M10 14l9-11 2 2-10 11M10 14c-5-2-4 5-7 6 7 2 11-2 7-6z',
  screen:'M2 5h20v14H2zM6 10v.2m4-.2v.2m4-.2v.2m4-.2v.2M6 14v.2m4-.2v.2m4-.2v.2m4-.2v.2',
@@ -850,6 +874,91 @@ function online(ok){
  el('error').hidden=ok;
  el('error').textContent=ok?'':'未收到设备状态，正在重试。请确认手机与时钟在同一局域网。';
 }
+let wxDraft=null,wxSearching=false;
+const wxList=el('wxResults'),wxHint=el('wxHint');
+function wxLabel(hex){
+ return new TextDecoder().decode(Uint8Array.from(hex.match(/../g)||[],x=>parseInt(x,16)));
+}
+function wxText(c,day){
+ if(c<=1)return day?'晴':'晴夜';
+ if(c<=3)return c===2?'多云':'阴';
+ if(c<=48)return '雾';
+ if(c>=95)return '雷雨';
+ if((c>=71&&c<=77)||c===85||c===86)return '雪';
+ return '雨';
+}
+function wxControls(){
+ const draft=wxDraft||state;
+ el('wxOn').setAttribute('aria-checked',String(!!draft?.wxOn));
+ el('wxFind').disabled=busy||!connected||wxSearching;
+ wxList.disabled=busy||wxSearching;
+ el('wxSave').disabled=busy||!connected||wxSearching||!wxDraft?.wxName;
+}
+function wxProblem(s){
+ const rc=s.wxRc,flags=s.wxVerify;
+ const reason=rc===-30592?'天气服务中止了安全连接'+(s.wxAlert?'，TLS 告警 '+s.wxAlert:''):
+  rc===-9984?'天气服务证书校验失败':rc===-82?'天气服务域名解析失败':
+  rc===-68?'无法连接天气服务':rc===-26624?'天气请求超时':rc===0?'天气响应格式或时间异常':'天气获取失败';
+ return reason+(rc?'（'+rc+(flags?'，校验 0x'+flags.toString(16):'')+'）':'')+'，设备将自动重试。';
+}
+function wxShow(s){
+ el('wxCity').textContent=wxLabel(s.wxName)||'尚未设置城市';
+ el('wxValue').textContent=s.quality?wxText(s.code,s.day)+'  '+s.temp+'°C':'—';
+ const time=new Date((s.stamp+28800)*1000).toISOString().slice(11,16);
+ el('wxStatus').textContent=!s.wxName?'请搜索并保存城市，手动选择天气可持续显示。':
+  !s.wxOn&&s.mode!==4?'自动轮播已关闭，选择「天气」可单独查看。':
+  s.quality?(s.quality===2?'缓存 · ':'')+'北京时间 '+time+' 的天气估算 · 每 15 分钟更新':
+  s.wxFail?wxProblem(s):s.stamp?'缓存已过期，等待更新。':
+  !s.synced?'等待设备联网校时…':'正在获取天气…';
+ wxControls();
+}
+el('wxOn').onclick=()=>{
+ wxDraft={...(wxDraft||state),wxOn:Number(!(wxDraft||state).wxOn)};
+ wxHint.textContent=wxDraft.wxName?'设置已更改，请保存。':'请先搜索并选择城市。';
+ wxControls();
+};
+el('wxSearch').onsubmit=async e=>{
+ e.preventDefault();
+ const q=el('wxQuery').value.trim();
+ if(wxSearching||busy)return;
+ if([...q].length<2){wxHint.textContent='请至少输入两个字。';return;}
+ wxDraft=null;wxSearching=true;wxControls();wxList.hidden=true;wxHint.textContent='正在搜索…';
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
+ try{
+  const res=await fetch('https://geocoding-api.open-meteo.com/v1/search?language=zh&count=10&name='+encodeURIComponent(q),{signal:controller.signal,referrerPolicy:'no-referrer'});
+  if(!res.ok)throw Error();
+  const places=(await res.json()).results||[];
+  wxList.replaceChildren(new Option('请选择城市或区县',''));
+  for(const p of places){
+   if(!p.name||!Number.isFinite(p.latitude)||!Number.isFinite(p.longitude))continue;
+   const label=[...new Set([p.name,p.admin2,p.admin1,p.country].filter(Boolean))].join(' · ');
+   const short=[...new Set([p.name,p.admin1].filter(Boolean))].join(' · ');
+   const name=[...new TextEncoder().encode([...short].slice(0,12).join(''))].map(b=>b.toString(16).padStart(2,'0')).join('');
+   wxList.add(new Option(label,JSON.stringify({wxName:name,lat:Math.round(p.latitude*10000),lon:Math.round(p.longitude*10000)})));
+  }
+  wxList.hidden=wxList.length<2;
+  wxHint.textContent=wxList.hidden?'没有匹配地点，请尝试去掉「市」或换用附近城市。':'请核对所在省市，同名地点可能有多个。';
+ }catch{wxHint.textContent='城市搜索失败，请检查手机能否访问互联网后重试。';}
+ finally{clearTimeout(timer);wxSearching=false;wxControls();}
+};
+wxList.onchange=()=>{
+ if(!wxList.value){wxDraft=null;wxHint.textContent='请选择城市。';wxControls();return;}
+ wxDraft={...JSON.parse(wxList.value),wxOn:1};
+ wxHint.textContent='将使用 '+wxLabel(wxDraft.wxName)+'，保存后开启轮播。';
+ wxControls();
+};
+el('wxSave').onclick=async()=>{
+ if(busy||!connected||!wxDraft?.wxName)return;
+ const d=wxDraft;
+ epoch++;lock(true);wxHint.textContent='正在保存…';
+ try{
+  const s=await post('weather='+[d.wxOn,d.lat,d.lon,d.wxName].join(','));
+  if(['wxOn','lat','lon','wxName'].some(k=>d[k]!==s[k]))throw Error();
+  wxDraft=null;wxList.hidden=true;el('wxQuery').value='';showState(s);
+  wxHint.textContent=s.wxOn?'已保存，回到时钟模式后自动轮播。':'已关闭自动轮播，仍可手动查看天气。';
+ }catch{wxHint.textContent='未能确认保存，请检查连接后重试。';}
+ finally{lock(false);schedule(500);}
+};
 function showState(s){
  if(typeof s.rgb!=='string'||!/^[0-8]{768}$/.test(s.rgb))throw Error('frame');
  state=s;lastSync=performance.now();readPlan(s);readBoot(s);online(true);
@@ -857,17 +966,20 @@ function showState(s){
  el('sync').textContent=s.synced?'已校时':s.time===86400?'':'离线走时';
  el('power').setAttribute('aria-pressed',String(!!s.power));
  el('power').querySelector('span').textContent=s.power?'熄屏':'唤醒';
- el('liveMode').textContent=s.power?['时钟','日期','静态图','动画'][s.mode]+(s.paused?' · 已暂停':''):'已熄屏';
+ el('liveMode').textContent=s.power?['时钟','日期','静态图','动画','天气'][s.mode]+(s.paused?' · 已暂停':''):'已熄屏';
+ if(s.weather&&s.power)el('liveMode').textContent=s.quality===2?'天气 · 缓存':'天气';
  if(s.intro&&s.power)el('liveMode').textContent='开机动画';
- el('artControls').hidden=s.mode<2||!!s.intro;
- el('artName').textContent=s.mode<2?'':!s.preset?'自定义':s.mode===2?presets[s.preset-1][0]:scenes[s.preset-1];
+ wxShow(s);
+ const isArt=s.mode===2||s.mode===3;
+ el('artControls').hidden=!isArt||!!s.intro;
+ el('artName').textContent=!isArt?'':!s.preset?'自定义':s.mode===2?presets[s.preset-1][0]:scenes[s.preset-1];
  el('pause').hidden=s.mode!==3;
  el('pause').textContent=s.paused?'继续':'暂停';
  el('brightnessValue').textContent=(s.level+1)*25+'%';
  el('blink').setAttribute('aria-checked',String(!!s.blink));
  document.querySelectorAll('[data-set]').forEach(b=>{
     const [key,val]=b.dataset.set.split('=');
-    if(key!=='next')b.setAttribute('aria-pressed',String((key==='mode'?['clock','date','still','motion'][s.mode]:String(s[key]))===val));
+    if(key!=='next')b.setAttribute('aria-pressed',String((key==='mode'?['clock','date','still','motion','weather'][s.mode]:String(s[key]))===val));
  });
  el('saveState').textContent=['设置已同步','正在保存…','保存失败，请重试'][s.save];
  el('saveState').classList.toggle('warn',s.save===2);
@@ -895,12 +1007,12 @@ async function poll(){
  const id=epoch;
  try{const s=await post('state=1');if(id===epoch)showState(s);}
  catch{if(id===epoch)online(false);}
- finally{reading=false;schedule(!connected?2500:editing?4000:state.mode===3&&state.power&&!state.paused?400:900);}
+ finally{reading=false;schedule(!connected?2500:editing?4000:state.weather&&state.mode===0?250:state.mode===3&&state.power&&!state.paused?400:900);}
 }
 function lock(active){
  busy=active;
  document.querySelectorAll('#home button,#send,#clock').forEach(b=>b.disabled=busy||!connected);
- updatePlan();bootControls();artControls();
+ updatePlan();bootControls();artControls();wxControls();
 }
 async function control(body){
  if(busy||!connected)return;

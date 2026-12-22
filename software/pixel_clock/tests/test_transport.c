@@ -60,6 +60,12 @@ int pc_canvas_read(pc_view *v){
 void pc_cancel_setup(void){cancels++;}
 void pc_request_setup(void){setup_calls++;}
 int pc_network_start(void){return 0;}
+int wx_start(void){return 0;}
+static int pinned;
+void wx_manual(int active){pinned=active;}
+static wx_state test_weather;
+void wx_read(wx_state *out){*out=test_weather;}
+int wx_save(const char *wire_value){return wx_parse_city(wire_value,&test_weather.city);}
 uint64_t pc_time_sample(void){return sample;}
 enum pc_status pc_network_status(void){return PC_JOINING;}
 
@@ -67,6 +73,50 @@ static pc_state latest;
 static unsigned reports;
 pc_command pc_web_take(void)
 {
+    /* Return from the gallery, then jump the simulated RTC through two
+     * weather intervals. The network mock is offline, so mark cached data. */
+    if (exercise_vote && loop_index==72) {
+        sample=1+(2208988800ULL+28800+1797774300u)*1000;
+        return pc_parse_command("weather=1,302937,1201614,e69dade5b79e");
+    }
+    if (exercise_vote && loop_index==73) {
+        assert(test_weather.city.enabled);
+        test_weather.data=(wx_sample){1797774300u,-12,73,1};
+    }
+    if (exercise_vote && (loop_index==75 || loop_index==79)) now+=30000000000ULL;
+    if (exercise_vote && (loop_index==77 || loop_index==81)) {
+        assert(latest.weather && boost && wire[matrix_index(PC_LAYOUT,31,7)]);
+        if (loop_index==77) now+=5000000000ULL;
+        else return pc_parse_command("mode=date");
+    }
+    if (exercise_vote && loop_index==79) assert(!latest.weather && !boost);
+    if (exercise_vote && loop_index==82) {
+        assert(latest.mode==PC_DATE && !latest.weather && !boost);
+        return pc_parse_command("mode=clock");
+    }
+    if (exercise_vote && loop_index==84) {
+        test_weather.city.enabled=0;
+        return pc_parse_command("mode=weather");
+    }
+    if (exercise_vote && loop_index==85) {
+        assert(pinned && latest.mode==PC_WEATHER_MODE && latest.weather && !boost);
+        paused_frames=frames;
+        now+=40000000000ULL;
+    }
+    if (exercise_vote && loop_index==90) {
+        assert(latest.weather && frames==paused_frames && !boost);
+        test_weather.data.degrees=24;
+    }
+    if (exercise_vote && loop_index==91) {
+        assert(frames==paused_frames+1 && !boost);
+        test_weather=(wx_state){0};
+    }
+    if (exercise_vote && loop_index==92) {
+        assert(latest.weather && !boost && frames==paused_frames+2);
+        assert(wire[matrix_index(PC_LAYOUT,12,3)]);
+        return pc_parse_command("mode=clock");
+    }
+    if (exercise_vote && loop_index==93) assert(!pinned && !latest.weather && latest.mode==PC_CLOCK);
     if (exercise_vote && loop_index==49) sample=1+23*3600000u;
     if (exercise_vote && loop_index==50) return pc_parse_command("schedule=123000700");
     return (pc_command){0};
@@ -357,7 +407,7 @@ static void poll(enum pc_status status,unsigned count)
         pc_poll_keys(status,&view,us);
         unsigned rev=view.revision;
         pc_canvas_read(&view);
-        if (rev!=view.revision) date_mode=rotation=0;
+        if (rev!=view.revision) {page_mode=PC_CLOCK;rotation=0;}
     }
 }
 
@@ -407,7 +457,7 @@ static void test_controls(void)
     font_key_level=1; poll(PC_SYNCED,20);
     assert(options.font==FONT_CLASSIC);
     click(&key_level);
-    assert(date_mode);
+    assert(page_mode==PC_DATE);
     pc_render(0,PC_SYNCED,1231);
     assert(panel.pixels[matrix_index(panel.layout,15,3)].r==4);
     click(&font_key_level);
@@ -415,7 +465,11 @@ static void test_controls(void)
     twice(&font_key_level);
     assert(options.tint==1 && options.font==FONT_WIDE);
     click(&key_level);
-    assert(!date_mode && view.ceiling && !view.animated && view.preset==1);
+    assert(page_mode==PC_WEATHER_MODE && !view.ceiling);
+    click(&font_key_level);
+    assert(options.font==FONT_WIDE);
+    click(&key_level);
+    assert(page_mode==PC_CLOCK && view.ceiling && !view.animated && view.preset==1);
     for (unsigned i=1;i<=6;i++) {
         click(&font_key_level);
         assert(!view.animated && view.preset==i%6+1);
@@ -436,12 +490,12 @@ static void test_controls(void)
     press(&font_key_level,180);
     assert(!player.paused && view.preset==1);
     click(&key_level);
-    assert(!view.ceiling && !date_mode && canvas_exits==1);
+    assert(!view.ceiling && page_mode==PC_CLOCK && canvas_exits==1);
     click(&key_level);
     twice(&key_level);
-    assert(!date_mode && !view.ceiling && canvas_exits==2);
+    assert(page_mode==PC_CLOCK && !view.ceiling && canvas_exits==2);
     press(&key_level,180);
-    assert(setup_calls==1 && !date_mode && canvas_exits==3);
+    assert(setup_calls==1 && page_mode==PC_CLOCK && canvas_exits==3);
     for (unsigned i=0;i<5;i++) {
         click(&light_key_level);
         assert(brightness==25*(i%4+1));
@@ -670,11 +724,11 @@ static void check_blink(void)
             options.tint=tint;
             for (unsigned level=25;level<=100;level+=25) {
                 panel.brightness=level;
-                date_mode=1;
+                page_mode=PC_DATE;
                 pc_render(0,PC_JOINING,1231);
                 matrix_encode(&panel,even);
                 check_colours(even,tint);
-                date_mode=0;
+                page_mode=PC_CLOCK;
                 pc_render(18*3600+48*60,PC_WAIT_NTP,0);
                 matrix_encode(&panel,even);
                 check_colours(even,tint);
@@ -772,5 +826,5 @@ int main(void)
     assert(reports>0);
     assert(panel.brightness==50 && frames>=before+3 && !strcmp(pc_bad_stage,"send"));
     assert(!pc_release(&voted)&&!boost&&requests==releases);
-    puts("PASS: 18:44 web preview, 80640 colour and blink pairs, keys, settings, post-IRQ delay, SysTick, DWT wrap, 310 ns jitter, 17.9 us stalls, RTC fallback, bounded replay, animation sleep/wake, boost and fault stop");
+    puts("PASS: 18:44 web preview, 80640 colour and blink pairs, keys, settings, post-IRQ delay, SysTick, DWT wrap, 310 ns jitter, 17.9 us stalls, RTC fallback, bounded replay, animation sleep/wake, pinned weather, placeholder, cached weather, date override, boost and fault stop");
 }
