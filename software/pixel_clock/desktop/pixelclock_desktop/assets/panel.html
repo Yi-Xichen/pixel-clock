@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>像素时钟 · 32×8 灯板</title>
+<style>
+:root{color-scheme:dark;--bg:#0b0f14;--panel:#121922;--line:#232e3b;--muted:#8fa1b5;--text:#e8f0f8;--mint:#65ebc5}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(1200px 420px at 50% -10%,#152232,var(--bg));color:var(--text);font:14px/1.5 system-ui,"Microsoft YaHei",sans-serif;display:flex;flex-direction:column;padding:14px 18px 16px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+h1{margin:0;font-size:15px;font-weight:600;letter-spacing:.03em}
+.meta{display:flex;align-items:center;gap:9px;font-size:12px;color:var(--muted)}
+.badge{padding:3px 10px;border-radius:999px;background:#18242f;border:1px solid var(--line);color:var(--mint);white-space:nowrap}
+.badge.off{color:#ffb86b;border-color:#4a3620}
+.badge.backend{color:#a9c7ff;border-color:#2a3e5a}
+button.gear{display:inline-flex;align-items:center;gap:6px;font:12px system-ui,"Microsoft YaHei",sans-serif;color:var(--text);background:#1b2633;border:1px solid #304050;border-radius:999px;padding:4px 11px 4px 9px;cursor:pointer}
+button.gear:hover{filter:brightness(1.2)}
+button.gear svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.board{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;background:#05080c;border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:inset 0 0 40px #000}
+canvas{max-width:100%;max-height:100%;display:block;image-rendering:auto}
+footer{display:flex;justify-content:space-between;margin-top:9px;font-size:12px;color:var(--muted)}
+#settingsWrap{position:fixed;inset:0;background:rgba(4,8,12,.55);display:flex;justify-content:flex-end;align-items:stretch;padding:12px;z-index:10;backdrop-filter:blur(2px)}
+#settingsCard{width:min(460px,100%);height:100%;border-radius:16px;overflow:hidden;border:1px solid var(--line);box-shadow:0 18px 50px rgba(0,0,0,.55);background:#0f1620}
+#settingsFrame{width:100%;height:100%;border:0;display:block}
+[hidden]{display:none!important}
+</style>
+<header>
+  <h1>像素时钟 · 32×8 模拟灯板</h1>
+  <div class="meta">
+    <span id="backend" class="badge backend">读取中</span>
+    <span id="mode" class="badge">等待</span>
+    <span id="version"></span>
+    <button class="gear" id="settingsBtn" title="切换模拟器 / 真实时钟">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.3a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.7 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15.1 4.7a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.14.37.4.68.74.9.27.17.58.26.9.26H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1.03Z"/></svg>
+      设置
+    </button>
+  </div>
+</header>
+<div class="board"><canvas id="leds" width="900" height="240" aria-label="32×8 LED 矩阵"></canvas></div>
+<footer><span id="detail">模拟器</span><span>左上角为首灯 · 列蛇形排列</span></footer>
+
+<div id="settingsWrap" hidden>
+  <div id="settingsCard"><iframe id="settingsFrame" title="设置"></iframe></div>
+</div>
+
+<script>
+const canvas=document.getElementById('leds'),ctx=canvas.getContext('2d');
+const cols=32,rows=8,cssSize=24,gap=5,pad=8;
+const w=pad*2+cols*cssSize+(cols-1)*gap,h=pad*2+rows*cssSize+(rows-1)*gap;
+const dpr=Math.max(1,Math.min(3,window.devicePixelRatio||1));
+canvas.width=w*dpr;canvas.height=h*dpr;canvas.style.width=w+'px';canvas.style.height=h+'px';
+ctx.scale(dpr,dpr);
+let rgb='0'.repeat(768),label='等待',version='',connected=false,backendText='读取中';
+const modeEl=document.getElementById('mode'),verEl=document.getElementById('version'),detail=document.getElementById('detail');
+const backendEl=document.getElementById('backend'),wrap=document.getElementById('settingsWrap'),frame=document.getElementById('settingsFrame');
+function draw(){
+  ctx.clearRect(0,0,w,h);
+  ctx.fillStyle='#05080c';ctx.fillRect(0,0,w,h);
+  for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
+    const o=(y*cols+x)*3;
+    const r=+rgb[o]||0,g=+rgb[o+1]||0,b=+rgb[o+2]||0;
+    const px=pad+x*(cssSize+gap),py=pad+y*(cssSize+gap);
+    const lit=r||g||b;
+    const R=Math.round(r/8*255),G=Math.round(g/8*255),B=Math.round(b/8*255);
+    ctx.beginPath();ctx.roundRect(px,py,cssSize,cssSize,6);
+    if(lit){
+      ctx.shadowColor=`rgba(${R},${G},${B},0.85)`;
+      ctx.shadowBlur=4+Math.max(r,g,b)/8*10;
+      ctx.fillStyle=`rgb(${R},${G},${B})`;
+      ctx.fill();
+      ctx.shadowBlur=0;
+    }else{
+      ctx.fillStyle='#111922';ctx.fill();
+      ctx.lineWidth=1;ctx.strokeStyle='#1c2835';ctx.stroke();
+    }
+  }
+}
+function paint(){
+  modeEl.textContent=label;
+  modeEl.className='badge'+(connected?'':' off');
+  verEl.textContent=version?'V'+version:'';
+  backendEl.textContent=backendText;
+  draw();
+}
+function applyStatus(s){
+  if(!s)return;
+  backendText=s.mode==='simulator'?'模拟器':'真实时钟 · '+(s.device_label||s.device||'');
+  detail.textContent=(connected?'已同步':'连接中断')+' · '+backendText;
+}
+async function loadBackend(){
+  try{
+    const res=await fetch('/api/settings',{cache:'no-store'});
+    if(res.ok)applyStatus(await res.json());
+  }catch{}
+}
+async function poll(){
+  try{
+    const res=await fetch('/panel/frame',{cache:'no-store'});
+    if(!res.ok)throw Error();
+    const s=await res.json();
+    if(typeof s.rgb==='string'&&/^[0-8]{768}$/.test(s.rgb))rgb=s.rgb;
+    label=(s.label||'')+(s.paused?' · 已暂停':'');
+    version=s.version||'';connected=!!s.connected;
+    detail.textContent=(s.connected?'已同步':'连接中断')+' · '+backendText;
+  }catch{connected=false;label='连接中断';}
+  paint();
+}
+function openSettings(){
+  wrap.hidden=false;
+  frame.src='/settings?embed=1&t='+Date.now();
+}
+function closeSettings(){wrap.hidden=true;frame.src='about:blank';}
+document.getElementById('settingsBtn').onclick=openSettings;
+wrap.addEventListener('click',e=>{if(e.target===wrap)closeSettings();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!wrap.hidden)closeSettings();});
+window.addEventListener('message',e=>{
+  if(e.origin!==location.origin||!e.data)return;
+  if(e.data.type==='pc-settings-close')closeSettings();
+  else if(e.data.type==='pc-settings-applied'){applyStatus(e.data.status);poll();}
+});
+if(location.pathname.replace(/\/$/,'')==='/settings'||location.hash==='#settings')openSettings();
+loadBackend();poll();setInterval(poll,120);setInterval(loadBackend,5000);
+</script>
+</html>

@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>像素时钟 · 设置</title>
+<style>
+:root{color-scheme:dark;--bg:#0f1620;--card:#151e29;--line:#263342;--muted:#93a5b8;--text:#eaf1f8;--mint:#65ebc5;--ink:#07221c;--warn:#ffc376;--bad:#ff8f8f}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.55 system-ui,"Microsoft YaHei",sans-serif;display:flex;flex-direction:column;padding:18px 18px 14px;gap:12px;overflow:auto}
+body.embed{padding:16px 16px 12px}
+header{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+h1{margin:0;font-size:18px;letter-spacing:.03em}
+h2{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--muted);letter-spacing:.04em}
+.sub{margin:2px 0 0;color:var(--muted);font-size:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:13px 14px}
+.current{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+.current b{color:var(--mint);font-weight:600;font-size:13px}
+.current .line{display:flex;justify-content:space-between;gap:10px}
+.current code{font-family:ui-monospace,Consolas,monospace;color:#b8c8da;word-break:break-all}
+.choices{display:flex;flex-direction:column;gap:8px}
+.choice{display:flex;align-items:center;gap:11px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer;background:#111925;transition:border-color .15s,background .15s}
+.choice:hover{border-color:#3a4c60}
+.choice input{position:absolute;opacity:0;pointer-events:none}
+.choice .dot{width:16px;height:16px;border-radius:50%;border:2px solid #566a80;flex:none;position:relative}
+.choice input:checked+.dot{border-color:var(--mint)}
+.choice input:checked+.dot::after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--mint)}
+.choice:has(input:checked){border-color:#3f7f6f;background:#15262a}
+.choice input:focus-visible+.dot{outline:2px solid #fff;outline-offset:2px}
+.choice b{display:block;font-size:14px}
+.choice small{display:block;color:var(--muted);font-size:12px}
+.row{display:flex;gap:8px}
+input[type=text]{flex:1;min-width:0;font:14px ui-monospace,Consolas,monospace;color:var(--text);background:#0d141d;border:1px solid #334355;border-radius:9px;padding:9px 11px}
+input[type=text]:focus{outline:2px solid var(--mint);outline-offset:1px;border-color:transparent}
+button{font:14px system-ui,"Microsoft YaHei",sans-serif;color:var(--text);background:#223041;border:1px solid #36485c;border-radius:9px;padding:9px 14px;cursor:pointer;white-space:nowrap}
+button:hover:not(:disabled){filter:brightness(1.18)}
+button:disabled{opacity:.5;cursor:default}
+button.primary{background:var(--mint);color:var(--ink);border-color:transparent;font-weight:600}
+button.icon{background:transparent;border:0;color:var(--muted);font-size:20px;line-height:1;padding:2px 6px}
+button.icon:hover{color:var(--text)}
+.hint{margin:8px 0 0;font-size:12px;color:var(--muted);min-height:18px}
+.hint.ok{color:var(--mint)}
+.hint.bad{color:var(--bad)}
+.option{display:flex;align-items:flex-start;gap:10px;padding:7px 0;cursor:pointer}
+.option input{width:16px;height:16px;margin-top:2px;accent-color:var(--mint)}
+.option span{display:block}
+.option small{display:block;font-size:12px;color:var(--muted)}
+.msg{margin:0;font-size:13px;min-height:20px}
+.msg.ok{color:var(--mint)}
+.msg.bad{color:var(--bad)}
+footer{display:flex;gap:9px;margin-top:auto;padding-top:4px}
+footer .primary{flex:1}
+[hidden]{display:none!important}
+</style>
+<header>
+  <div>
+    <h1>设置</h1>
+    <p class="sub">选择软件连接的对象，保存后立即生效</p>
+  </div>
+  <button class="icon" id="closeX" aria-label="关闭设置" title="关闭">×</button>
+</header>
+
+<div class="card current">
+  <div class="line"><span>当前运行</span><b id="currentLabel">读取中…</b></div>
+  <div class="line"><span>控制中心</span><code id="currentUrl">—</code></div>
+</div>
+
+<section class="card">
+  <h2>运行模式</h2>
+  <div class="choices">
+    <label class="choice">
+      <input type="radio" name="mode" value="simulator">
+      <span class="dot"></span>
+      <div><b>模拟器</b><small>无需硬件，在电脑里模拟完整的像素时钟与灯板</small></div>
+    </label>
+    <label class="choice">
+      <input type="radio" name="mode" value="device">
+      <span class="dot"></span>
+      <div><b>真实时钟</b><small>通过局域网连接 BK7258 像素时钟并控制它</small></div>
+    </label>
+  </div>
+</section>
+
+<section class="card" id="deviceBox">
+  <h2>真实时钟地址</h2>
+  <div class="row">
+    <input type="text" id="device" placeholder="192.168.1.50" autocomplete="off" spellcheck="false">
+    <button id="testBtn">测试连接</button>
+  </div>
+  <p class="hint" id="testMsg">进入时钟模式后，可在串口日志中看到类似 http://192.168.1.50/ 的地址。</p>
+</section>
+
+<section class="card" id="simBox">
+  <h2>模拟器选项</h2>
+  <label class="option">
+    <input type="checkbox" id="simPersist">
+    <span>保留模拟器状态<small>字体、颜色、图案、定时、天气城市和模式设置在下次启动时恢复</small></span>
+  </label>
+  <label class="option">
+    <input type="checkbox" id="simBoot">
+    <span>启动时播放开机动画<small>模拟器启动约 0.5 秒后播放已选择的开机动画</small></span>
+  </label>
+</section>
+
+<p class="msg" id="msg" role="status"></p>
+
+<footer>
+  <button class="primary" id="applyBtn">保存并应用</button>
+  <button id="closeBtn">关闭</button>
+</footer>
+
+<script>
+const $=id=>document.getElementById(id);
+const embed=new URLSearchParams(location.search).has('embed');
+if(embed)document.body.classList.add('embed');
+let status=null,busy=false;
+function modeValue(){return document.querySelector('input[name=mode]:checked').value}
+function syncMode(){
+  const mode=modeValue();
+  $('deviceBox').hidden=mode!=='device';
+  $('simBox').hidden=mode!=='simulator';
+}
+function setMsg(text,kind){const el=$('msg');el.textContent=text||'';el.className='msg'+(kind?' '+kind:'');}
+function setTest(text,kind){const el=$('testMsg');el.textContent=text;el.className='hint'+(kind?' '+kind:'');}
+function describe(s){
+  if(s.mode==='simulator')return '模拟器';
+  return '真实时钟 · '+(s.device_label||s.device||'');
+}
+function render(){
+  document.querySelectorAll('input[name=mode]').forEach(r=>{r.checked=r.value===status.mode;});
+  $('device').value=status.device||'';
+  $('simPersist').checked=!!status.sim_persist;
+  $('simBoot').checked=!!status.sim_boot_intro;
+  $('currentLabel').textContent=describe(status);
+  $('currentUrl').textContent=status.url||'—';
+  syncMode();
+}
+function lock(on){
+  busy=on;
+  $('applyBtn').disabled=on;
+  $('testBtn').disabled=on;
+  document.querySelectorAll('input[name=mode]').forEach(r=>{r.disabled=on;});
+}
+async function load(){
+  try{
+    const res=await fetch('/api/settings',{cache:'no-store'});
+    if(!res.ok)throw Error();
+    status=await res.json();
+    render();
+  }catch{
+    setMsg('无法读取设置，请确认软件仍在运行。',true);
+  }
+}
+async function post(url,data){
+  const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+  if(!res.ok)throw Error('HTTP '+res.status);
+  return res.json();
+}
+document.querySelectorAll('input[name=mode]').forEach(r=>r.addEventListener('change',()=>{syncMode();setTest('进入时钟模式后，可在串口日志中看到类似 http://192.168.1.50/ 的地址。');setMsg('');}));
+$('device').addEventListener('input',()=>{setTest('地址已修改，可点击「测试连接」验证。');setMsg('');});
+$('testBtn').onclick=async()=>{
+  if(busy)return;
+  const device=$('device').value.trim();
+  if(!device){setTest('请先填写时钟地址。',true);return;}
+  lock(true);setTest('正在连接 '+device+' …');
+  try{
+    const r=await post('/api/test-device',{device});
+    if(r.ok)setTest(r.message||'连接成功','ok');
+    else setTest(r.error||'连接失败',true);
+  }catch(e){setTest('测试失败：'+e.message,true);}
+  finally{lock(false);}
+};
+$('applyBtn').onclick=async()=>{
+  if(busy)return;
+  const payload={
+    mode:modeValue(),
+    device:$('device').value.trim(),
+    sim_persist:$('simPersist').checked,
+    sim_boot_intro:$('simBoot').checked
+  };
+  if(payload.mode==='device'&&!payload.device){setMsg('请先填写真实时钟地址。',true);$('device').focus();return;}
+  lock(true);setMsg('正在应用…');
+  try{
+    const r=await post('/api/settings',payload);
+    if(!r.ok){setMsg(r.error||'保存失败',true);return;}
+    status=r;render();
+    setMsg('已切换为「'+describe(status)+'」'+(status.mode==='device'?'，控制中心会自动连接新设备。':'。'),'ok');
+    if(window.parent!==window)window.parent.postMessage({type:'pc-settings-applied',status},'*');
+  }catch(e){setMsg('保存失败：'+e.message,true);}
+  finally{lock(false);}
+};
+function close(){
+  if(embed||window.parent!==window)window.parent.postMessage({type:'pc-settings-close'},'*');
+  else window.close();
+}
+$('closeX').onclick=close;$('closeBtn').onclick=close;
+if(embed||window.parent!==window)$('closeBtn').textContent='返回灯板';
+load();
+</script>
+</html>
