@@ -48,7 +48,8 @@ class ServerTests(unittest.TestCase):
         self.assertIn("text/html", headers.get("Content-Type", ""))
         html = body.decode("utf-8")
         for text in ("像素画板", "设置", "设备信息", "canvasFrame",
-                     "设备控制中心", "nav.tabs{display:none"):
+                     "设备控制中心", "nav.tabs,#themeBtn{display:none",
+                     "data-theme-set", "pc_theme"):
             self.assertIn(text, html)
         # The auxiliary panel view and the duplicated top tabs were removed.
         self.assertNotIn("viewPanel", html)

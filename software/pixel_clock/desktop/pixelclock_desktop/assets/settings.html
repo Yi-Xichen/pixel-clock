@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("pc_theme")==="dark"?"dark":"light"}catch(e){document.documentElement.dataset.theme="light"}</script>
 <title>像素时钟 · 设置</title>
 <style>
 :root{color-scheme:dark;--bg:#0f1620;--card:#151e29;--line:#263342;--muted:#93a5b8;--text:#eaf1f8;--mint:#65ebc5;--ink:#07221c;--warn:#ffc376;--bad:#ff8f8f}
@@ -51,6 +52,28 @@ button.icon:hover{color:var(--text)}
 footer{display:flex;gap:9px;margin-top:auto;padding-top:4px}
 footer .primary{flex:1}
 [hidden]{display:none!important}
+</style>
+<style id="liquid-glass">
+:root{color-scheme:light;--base:#ffffff;--bg:#ffffff;--card:rgba(255,255,255,.78);--line:rgba(15,23,42,.10);--text:#17212e;--muted:#5e6c7d;--mint:#0fa889;--ink:#ffffff;--warn:#c2740a;--bad:#c0392b;--glass:radial-gradient(130% 100% at 0% 0%,rgba(255,255,255,.98),rgba(255,255,255,0) 55%),linear-gradient(145deg,rgba(255,255,255,.88),rgba(247,250,253,.66));--glass-shadow:inset 0 1px 0 #fff,0 0 0 1px rgba(15,23,42,.06),0 14px 36px rgba(31,45,61,.10);--btn:linear-gradient(180deg,#fff,#eef2f7);--btn-hover:linear-gradient(180deg,#fff,#e4ebf3);--btn-line:rgba(15,23,42,.12);--btn-text:#1c2735;--primary:linear-gradient(180deg,#33d2b0,#0fa889 60%,#0c987c);--primary-text:#ffffff;--seg:rgba(15,23,42,.055);--input:rgba(255,255,255,.86)}
+html[data-theme="dark"]{color-scheme:dark;--base:#060a12;--bg:#060a12;--card:rgba(255,255,255,.07);--line:rgba(255,255,255,.16);--text:#f5f9ff;--muted:#b7c6dc;--mint:#6ff0d0;--ink:#04271f;--warn:#ffd09a;--bad:#ff8f8f;--glass:radial-gradient(130% 100% at 0% 0%,rgba(255,255,255,.20),rgba(255,255,255,0) 55%),linear-gradient(145deg,rgba(255,255,255,.12),rgba(255,255,255,.045));--glass-shadow:inset 0 1px 0 rgba(255,255,255,.38),inset 0 -1px 0 rgba(255,255,255,.06),0 18px 44px rgba(0,0,0,.34);--btn:linear-gradient(180deg,rgba(255,255,255,.19),rgba(255,255,255,.07));--btn-hover:linear-gradient(180deg,rgba(255,255,255,.27),rgba(255,255,255,.11));--btn-line:rgba(255,255,255,.22);--btn-text:#f5f9ff;--primary:linear-gradient(180deg,#a4f9e6,#63e5c4 55%,#41d4af);--primary-text:#04271f;--seg:rgba(8,14,24,.38);--input:rgba(8,14,24,.5)}
+html{background:var(--base)}
+body{background:radial-gradient(900px 620px at 10% -8%,rgba(190,236,255,.5),transparent 60%),radial-gradient(880px 660px at 96% 4%,rgba(226,214,255,.45),transparent 62%),radial-gradient(820px 620px at 74% 104%,rgba(255,212,236,.38),transparent 60%),var(--base);background-attachment:fixed;color:var(--text)}
+html[data-theme="dark"] body{background:radial-gradient(900px 620px at 10% -8%,rgba(111,240,208,.30),transparent 60%),radial-gradient(880px 660px at 96% 4%,rgba(128,139,255,.42),transparent 62%),radial-gradient(820px 620px at 74% 104%,rgba(255,120,214,.30),transparent 60%),var(--base)}
+h1{font-weight:700;letter-spacing:.04em}
+.card,.current{background:var(--glass);border:1px solid var(--glass-line,rgba(255,255,255,.9));border-radius:22px;backdrop-filter:blur(28px) saturate(180%);-webkit-backdrop-filter:blur(28px) saturate(180%);box-shadow:var(--glass-shadow)}
+.choice{background:var(--seg);border:1px solid var(--line);border-radius:15px;backdrop-filter:blur(14px)}
+.choice:hover{border-color:var(--mint);background:var(--btn-hover)}
+.choice:has(input:checked){border-color:var(--mint);background:var(--btn-hover);box-shadow:inset 0 1px 0 rgba(255,255,255,.35)}
+button{background:var(--btn);border:1px solid var(--btn-line);border-radius:13px;color:var(--btn-text);backdrop-filter:blur(16px) saturate(160%);-webkit-backdrop-filter:blur(16px) saturate(160%);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 6px 16px rgba(0,0,0,.14)}
+button:hover:not(:disabled){filter:none;background:var(--btn-hover)}
+button.primary{background:var(--primary);color:var(--primary-text);border-color:transparent;font-weight:700;box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 8px 20px rgba(15,168,137,.28)}
+button.icon{background:transparent;border:0;box-shadow:none}
+input[type=text]{background:var(--input);border:1px solid var(--line);border-radius:12px;color:var(--text);box-shadow:inset 0 1px 0 rgba(255,255,255,.14)}
+.option input{accent-color:var(--mint)}
+.hint.ok,.msg.ok{color:var(--mint)}
+.hint.bad,.msg.bad{color:var(--bad)}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:rgba(128,128,128,.3);border-radius:8px;border:2px solid transparent;background-clip:padding-box}
 </style>
 <header>
   <div>

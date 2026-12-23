@@ -367,8 +367,14 @@ class DesktopApp:
         self._main_window = window
         icon = os.path.join(os.path.dirname(__file__), "assets",
                             "pixelclock.ico")
+        storage = data_dir() / "webview"
         try:
-            webview.start(icon=icon if os.path.exists(icon) else None)
+            storage.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            pass
+        try:
+            webview.start(icon=icon if os.path.exists(icon) else None,
+                          private_mode=False, storage_path=str(storage))
         except TypeError:
             webview.start()
 
@@ -430,9 +436,11 @@ def attach_to_existing(url, gui=True):
         webbrowser.open(app_url)
         return
     try:
+        storage = data_dir() / "webview"
+        storage.mkdir(parents=True, exist_ok=True)
         webview.create_window("像素时钟 · 设备控制中心", app_url,
                               width=1210, height=830, min_size=(920, 620))
-        webview.start()
+        webview.start(private_mode=False, storage_path=str(storage))
     except Exception:
         webbrowser.open(app_url)
 
