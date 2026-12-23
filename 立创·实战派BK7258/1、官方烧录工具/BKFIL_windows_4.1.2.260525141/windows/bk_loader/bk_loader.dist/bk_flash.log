@@ -1,2 +1,0 @@
-2026-12-17 23:06:15,683 WARNING  # {"msg_type": "normal", "msg_inner": "tools start", "extra": ""}
-2026-12-17 23:06:15,702 INFO     # {"msg_type": "port_info", "msg_inner": "port info", "extra": "[{\"port_name\": \"COM1\", \"description\": \"\\u901a\\u4fe1\\u7aef\\u53e3 (COM1)\", \"hwid\": \"ACPI\\\\PNP0501\\\\0\"}, {\"port_name\": \"COM3\", \"description\": \"USB \\u4e32\\u884c\\u8bbe\\u5907 (COM3)\", \"hwid\": \"USB VID:PID=33C3:7791 SER=A247503XX000000 LOCATION=1-2\"}]"}

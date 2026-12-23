@@ -1,8 +1,0 @@
-version: 1
-bin_parser:
-  - name: SAMSUNG_SECURE_BIN_PARSER
-    magic_words: 
-      - "BL2SAMEN"
-    crc_check_info:
-      start_addr: "0x400"
-      oplen: "0x1000"

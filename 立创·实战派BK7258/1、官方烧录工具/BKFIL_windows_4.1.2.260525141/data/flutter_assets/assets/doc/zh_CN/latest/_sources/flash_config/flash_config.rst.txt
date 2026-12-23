@@ -1,9 +1,0 @@
-外置 Flash 配置
-==============================
-
-:link_to_translation:`en:[English]`
-
-.. toctree::
-   :maxdepth: 1
-
-   外置 Flash 配置说明 <flash_config_guide/flash_config_guide>

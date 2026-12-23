@@ -1,9 +1,0 @@
-使用示例
-==============================
-
-:link_to_translation:`en:[English]`
-
-.. toctree::
-   :maxdepth: 1
-
-   使用示例 <example_guide/example_guide>

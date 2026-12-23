@@ -1,9 +1,0 @@
-快速开始
-==============================
-
-:link_to_translation:`en:[English]`
-
-.. toctree::
-   :maxdepth: 1
-
-   快速开始 <quick_start_guide/quick_start_guide>

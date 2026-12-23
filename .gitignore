@@ -1,0 +1,14 @@
+# Local environments and caches
+__pycache__/
+*.py[cod]
+.venv/
+.DS_Store
+Thumbs.db
+
+# Local state left over from the former desktop location
+/software/pixel_clock/desktop/data/
+/software/pixel_clock/desktop/*.log
+
+# Unpacked Windows flasher and its runtime logs
+/tools/bkfil/BKFIL_windows_*/
+/software/p25tmp*/

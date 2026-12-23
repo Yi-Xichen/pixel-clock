@@ -1,9 +1,0 @@
-App 使用文档
-==============================
-
-:link_to_translation:`en:[English]`
-
-.. toctree::
-   :maxdepth: 1
-
-   功能介绍 <features_guide/features_guide>

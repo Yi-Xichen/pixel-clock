@@ -81,14 +81,16 @@ main() {
         *) fail '用法：pixelbuild [--local | --install]' ;;
     esac
     branch=$(git branch --show-current)
-    [[ "$branch" == dev ]] || fail '请先在仓库根目录执行 git switch dev。'
+    [[ "$branch" == main || "$branch" == dev ]] ||
+        fail '自动更新仅支持 main 和 dev。其他分支请使用 pixelbuild --local。'
+    local remote_ref="refs/remotes/origin/$branch"
     changes=$(git status --porcelain --untracked-files=no --ignore-submodules=untracked)
     [[ -z "$changes" ]] || fail '有未提交的已跟踪文件改动。请先 git status 检查，或用 pixelbuild --local 只编译本地代码。'
     if [[ ${1:-} == --install ]]; then install_alias; fi
-    git fetch --no-recurse-submodules origin refs/heads/dev:refs/remotes/origin/dev
-    git merge-base --is-ancestor HEAD refs/remotes/origin/dev ||
+    git fetch --no-recurse-submodules origin "refs/heads/$branch:$remote_ref"
+    git merge-base --is-ancestor HEAD "$remote_ref" ||
         fail '本地有未推送提交或分支已分叉，请先检查 git status。'
-    git -c submodule.recurse=false merge --ff-only --no-overwrite-ignore refs/remotes/origin/dev
+    git -c submodule.recurse=false merge --ff-only --no-overwrite-ignore "$remote_ref"
     # Load the build logic from the synchronized version.
     exec bash "$root/tools/pixelbuild" --local
 }

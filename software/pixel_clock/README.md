@@ -1,5 +1,7 @@
 # 桌面像素时钟 · CLOCK8.3.2
 
+[项目首页](../../README.md) · [桌面软件](../../desktop/README.md) · [烧录工具](../../tools/bkfil/README.md)
+
 BK7258 AP 通过 GPIO25 和 U22 驱动一块 32×8 的 WS2812B 灯板。断电接线，数据线接 DIN，确认极性与共地。正面横放时，起点在左上角，逐列蛇形排列。保留已实板验证的 [V3.0 流水和演示时钟](https://github.com/Yi-Xichen/pixel-clock/tree/stable/v3.0)。
 
 ## 三键操作
@@ -19,7 +21,7 @@ BK7258 AP 通过 GPIO25 和 U22 驱动一块 32×8 的 WS2812B 灯板。断电�
 
 ## 首次安装和更换网络
 
-已安装别名的虚拟机只需执行一次以下命令，工具会同步 dev 并编译。
+已安装别名的虚拟机只需执行一次以下命令，工具会同步当前分支（main 或 dev）并编译。
 
 ```bash
 pixelbuild
@@ -196,21 +198,19 @@ CLOCK6.1 画板对同一帧中相同的颜色统一取整。全屏红、绿、�
 ## 在已有 Ubuntu 虚拟机上编译
 
 沿用已安装的 BK7258 工具链和原仓库。在 Bash 中执行一次以下命令。
-本地还没有 dev 分支时，git switch dev 会根据 origin/dev 创建本地跟踪分支。
+在仓库根目录执行。默认使用 main，如需开发版，可在安装前切换到 dev。
 
 ```bash
-cd ~/shizhanpai_bk7258 &&
-git fetch origin dev &&
-git switch dev &&
+git branch --show-current
 bash tools/pixelbuild --install
 ```
 
 安装时会向 ~/.bashrc 追加 pixelbuild 别名，并立即同步和编译。
 重新登录或在当前交互式终端执行 `source ~/.bashrc` 后，可以在任意目录使用以下命令。
 
-- `pixelbuild` 只快进更新 dev 并编译，分支分叉或已跟踪文件有改动时停止。
+- `pixelbuild` 只快进更新当前分支（main 或 dev）并编译，分支分叉或已跟踪文件有改动时停止。
 - `pixelbuild --local` 直接编译当前本地工程，适合有未提交改动时使用。
-- 不需要别名时，在 dev 仓库根目录运行 `bash tools/pixelbuild`。
+- 不需要别名时，在仓库根目录运行 `bash tools/pixelbuild`。
 - 取消别名时，从 ~/.bashrc 移除对应的 alias pixelbuild 行，再重新登录。
 
 工具复用同级 SDK，首次缺少子模块时执行初始化。已安装的 SDK 若不匹配则停止。
@@ -291,4 +291,4 @@ done
 
 CP、构建模板、配置及分区基于
 [Beken SDK projects/app](https://github.com/bekencorp/bk_avdk_smp/tree/c3b560f3b972db7bf3883edaffa3b49060a865cd/projects/app)。
-上游许可见 [SDK LICENSE](../bk_avdk_smp/LICENSE)。
+上游许可见 [SDK 许可副本](LICENSE.sdk)。
