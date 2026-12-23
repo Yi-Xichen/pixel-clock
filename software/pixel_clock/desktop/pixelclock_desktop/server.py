@@ -8,7 +8,7 @@ import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import paths
+from . import audio, paths
 from .proxy import DeviceError
 from .protocol import PC_MAX_FORM
 
@@ -72,7 +72,7 @@ class CanvasServer(ThreadingHTTPServer):
 
 class _Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = "PixelClockDesktop/1.1"
+    server_version = "PixelClockDesktop/1.3"
 
     def log_message(self, fmt, *args):  # keep the console quiet
         pass
@@ -122,9 +122,38 @@ class _Handler(BaseHTTPRequestHandler):
         except (ValueError, UnicodeDecodeError):
             return None
 
+    def _music_local(self):
+        # Never let a LAN client or third-party page initiate system capture.
+        host = self.headers.get("Host", "").lower()
+        port = self.server.server_port
+        allowed = {"127.0.0.1:%d" % port, "localhost:%d" % port}
+        if port == 80:
+            allowed.update({"127.0.0.1", "localhost"})
+        origin = self.headers.get("Origin")
+        if (self.client_address[0] != "127.0.0.1" or host not in allowed
+                or (origin is not None and origin != "http://" + host)
+                or self.headers.get("Sec-Fetch-Site") == "cross-site"):
+            self._send_json(403, {"error": "请在本机窗口使用音乐律动。"})
+            return False
+        return True
+
     def do_GET(self):
         path = self._path()
-        if path in ("/app", "/app/"):
+        if path in ("/api/music/status", "/api/music/devices"):
+            if not self._music_local():
+                return
+            if path.endswith("/status"):
+                self._send_json(200, self.service.music_action("status"))
+            else:
+                try:
+                    data = {"devices": audio.devices()}
+                except Exception as exc:
+                    data = {"devices": [], "error": str(exc)[:180]}
+                self._send_json(200, data)
+        elif path in ("/music.js", "/music.css"):
+            mime = "text/javascript" if path.endswith("js") else "text/css"
+            self._send(200, (paths.ASSETS_DIR / path[1:]).read_bytes(), mime + "; charset=utf-8")
+        elif path in ("/app", "/app/"):
             self._send(200, paths.ASSETS_DIR.joinpath("shell.html").read_bytes(),
                        "text/html; charset=utf-8")
         elif path in ("/", "/index.html"):
@@ -154,11 +183,24 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(404)
 
     def _handle_api_post(self, path):
+        if path.startswith("/api/music/"):
+            if not self._music_local():
+                return
+            if self.headers.get_content_type() != "application/json":
+                self._send_json(415, {"error": "请使用 JSON"})
+                return
         data = self._read_json()
         if data is None:
             self._send_json(400, {"ok": False, "error": "请求格式无效"})
             return
-        if path == "/api/settings":
+        if path in ("/api/music/start", "/api/music/stop", "/api/music/settings"):
+            try:
+                result = self.service.music_action(path.rsplit("/", 1)[1], data)
+            except ValueError as exc:
+                self._send_json(400, {"error": str(exc)})
+                return
+            self._send_json(200 if result["available"] else 409, result)
+        elif path == "/api/settings":
             self._send_json(200, self.service.apply_settings(data))
         elif path == "/api/test-device":
             device = data.get("device", "") if isinstance(data, dict) else ""

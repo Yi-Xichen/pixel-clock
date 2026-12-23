@@ -15,6 +15,7 @@ from . import weather as wx
 from .matrix import (
     MATRIX_COUNT, PC_LAYOUT, Panel, pc_encode_drawing, preview_string,
 )
+from .music import Music
 from .playback import ART_SLOTS, Player, art_valid
 from .presets import load_presets, load_version
 from .protocol import (
@@ -35,6 +36,7 @@ class Simulator:
     def __init__(self, presets=None, version=None, clock=time.time,
                  boot_intro=True, fetcher=None, persist_path=None):
         self._lock = threading.RLock()
+        self.music = Music(self)
         self.clock = clock
         self.boot_us = self.now_us()
         self.presets = presets or load_presets()
@@ -355,7 +357,12 @@ class Simulator:
         weather_frame = 21 if manual else ph
 
         m = Panel(PC_LAYOUT, level)
-        if manual and not quality:
+        if self.music.rgb is not None and not self.asleep:
+            # No player or album mutations: removing this overlay restores the
+            # current clock, custom image, weather or paused animation.
+            rgb = self.music.rgb
+            weather_frame = 0
+        elif manual and not quality:
             wx_placeholder(m)
             rgb = preview_string(_encode_panel(m))
         elif weather_frame:
@@ -427,6 +434,8 @@ class Simulator:
             "save": save,
             "rgb": ctx["rgb"],
         }
+        if self.music.rgb is not None and not self.asleep:
+            state["music"] = True
         return state
 
     # -------------------------------------------------------------- HTTP API
@@ -455,10 +464,12 @@ class Simulator:
                 clip = parse_clip(body)
                 if clip is None:
                     return 400, ""
+                self.music.stop("画板已接管显示，律动已停止。")
                 self._pending_boot = 0
                 self._player_call(self.player.start, clip, now_us)
                 self._tick(now_us, tod)
                 return 204, ""
+            self.music.stop("已切换到手动控制，律动已停止。")
             self._pending_boot = 0
             if cmd.field in (PC_STORE, PC_ERASE):
                 self._apply(cmd, now_us, tod)
@@ -488,6 +499,8 @@ class Simulator:
                 label = "开机动画"
             if self.asleep:
                 label = "已熄屏"
+            elif self.music.rgb is not None:
+                label = "音乐律动"
             elif ctx["weather_frame"]:
                 label = "天气"
             return {

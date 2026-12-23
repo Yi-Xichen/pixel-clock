@@ -148,6 +148,7 @@ input[type=text]::placeholder{color:#56687d}
 ::-webkit-scrollbar-thumb:hover{background:#31465c;border:2px solid transparent;background-clip:padding-box}
 @media (max-width:980px){.panel-grid,.two-col{grid-template-columns:1fr}.side{width:206px}}
 </style>
+<link rel="stylesheet" href="/music.css">
 <style id="liquid-glass">
 /* iOS 26 style Liquid Glass theme with white/black switching. Default: white. */
 :root{
@@ -356,6 +357,7 @@ html,*{scrollbar-width:none;-ms-overflow-style:none}
 ::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
 @media (max-width:980px){.side{width:208px}}
 </style>
+<link rel="stylesheet" href="/music.css">
 <div class="app">
   <aside class="side">
     <div class="brand">
@@ -381,6 +383,10 @@ html,*{scrollbar-width:none;-ms-overflow-style:none}
         <svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.2 0 2-.8 2-1.8 0-.5-.2-.9-.5-1.2-.3-.4-.5-.8-.5-1.3 0-1 .8-1.7 1.8-1.7H16a5 5 0 0 0 5-5c0-4-4-7-9-7z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7.5" r="1"/><circle cx="15" cy="7.5" r="1"/></svg>
         像素画板
       </button>
+      <button class="nav-item" data-view="music">
+        <svg viewBox="0 0 24 24"><path d="M3 10v4M7 6v12M12 3v18M17 7v10M21 10v4"/></svg>
+        音乐<span class="tag" id="musicTag" hidden>律动中</span>
+      </button>
       <div class="nav-title">配置</div>
       <button class="nav-item" data-view="settings">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.3a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.7 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15.1 4.7a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.14.37.4.68.74.9.27.17.58.26.9.26H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1.03Z"/></svg>
@@ -396,7 +402,7 @@ html,*{scrollbar-width:none;-ms-overflow-style:none}
       <button type="button" data-theme-set="dark" aria-pressed="false">☾ 黑色</button>
     </div>
     <div class="side-foot">
-      <span>桌面版 v1.2.0</span>
+      <span>桌面版 v1.3.0</span>
       <button id="btnQuit" title="退出软件">退出</button>
     </div>
   </aside>
@@ -404,6 +410,45 @@ html,*{scrollbar-width:none;-ms-overflow-style:none}
   <main class="main">
     <!-- 原始 canvas.html，未做任何修改 -->
     <div class="view" id="viewControl"><iframe id="canvasFrame" title="像素时钟控制中心" src="/"></iframe></div>
+
+    <div class="view" id="viewMusic" hidden>
+      <div class="page"><div class="page-inner">
+        <div class="page-head">
+          <div><h1>音乐律动</h1><p>将电脑正在播放的声音转成 32 × 8 点阵画面</p></div>
+          <button class="btn primary" id="musicToggle" disabled>▶　开始律动</button>
+        </div>
+        <section class="music-display" aria-label="模拟器实时预览">
+          <header><span id="musicPhase" role="status">待机</span><span id="musicName"></span><span id="musicFps">— FPS</span></header>
+          <canvas id="musicPreview" width="1280" height="320" aria-label="32 × 8 音乐律动"></canvas>
+          <footer><span id="musicMessage">选择声音来源后开始律动</span><span id="musicLabel">标准频谱</span></footer>
+        </section>
+        <section class="card" id="musicControls">
+          <div class="music-row">
+            <label for="musicSource">声音来源</label>
+            <select id="musicSource"><option value="default">跟随系统默认输出</option><option value="demo">节拍演示（无声）</option></select>
+            <button class="btn small" id="musicRefresh">刷新设备</button>
+          </div>
+          <div class="music-row"><strong>显示样式</strong>
+            <div id="musicStyles" role="group" aria-label="显示样式">
+              <button class="music-choice" data-value="bars" aria-pressed="true"><svg viewBox="0 0 42 22"><path d="M3 19V14 M9 19V6 M15 19V11 M21 19V3 M27 19V8 M33 19V13 M39 19V9"/></svg>标准频谱</button>
+              <button class="music-choice" data-value="mirror" aria-pressed="false"><svg viewBox="0 0 42 22"><path d="M3 19V15 M9 19V9 M15 19V12 M21 19V3 M27 19V12 M33 19V9 M39 19V15"/></svg>镜像频谱</button>
+              <button class="music-choice" data-value="pulse" aria-pressed="false"><svg viewBox="0 0 42 22"><path d="M3 12V10 M9 15V7 M15 13V9 M21 20V2 M27 13V9 M33 15V7 M39 12V10"/></svg>电平呼吸</button>
+            </div>
+          </div>
+          <div class="music-row"><strong>灯光配色</strong>
+            <div id="musicPalettes" role="group" aria-label="灯光配色">
+              <button class="music-choice" data-value="classic" aria-pressed="true"><i></i>经典</button>
+              <button class="music-choice" data-value="aurora" aria-pressed="false"><i></i>极光</button>
+            </div>
+          </div>
+          <div class="music-ranges">
+            <div class="music-range"><label for="musicGain">灵敏度 <output id="gainOut">100%</output></label><input type="range" id="musicGain" min="25" max="200" step="5" value="100"></div>
+            <div class="music-range"><label for="musicRate">目标帧率 <output id="rateOut">25 FPS</output></label><input type="range" id="musicRate" min="10" max="30" value="25"></div>
+          </div>
+        </section>
+        <p id="musicTip" role="status"></p>
+      </div></div>
+    </div>
 
     <div class="view" id="viewSettings" hidden>
       <div class="page"><div class="page-inner">
@@ -474,7 +519,7 @@ html,*{scrollbar-width:none;-ms-overflow-style:none}
             <div class="logo"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="12" fill="none" stroke="#65ebc5" stroke-width="2.4"/><path d="M16 9v7l5 3" fill="none" stroke="#eaf1f8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="16" r="1.8" fill="#ffbe6b"/></svg></div>
             <div>
               <h2>像素时钟 · 桌面控制中心</h2>
-              <p>桌面版 v1.2.0 · 复用固件原始 canvas.html 与设备协议</p>
+              <p>桌面版 v1.3.0 · 复用固件原始 canvas.html 与设备协议</p>
             </div>
           </div>
         </div>
@@ -511,6 +556,7 @@ html,*{scrollbar-width:none;-ms-overflow-style:none}
   </main>
 </div>
 
+<script src="/music.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const STATIC_NAMES=['怦然心动','云上彩虹','星际火箭','海底漫游','音乐频谱','HELLO'];
@@ -518,7 +564,7 @@ const ANIM_NAMES=['心跳脉冲','星际巡航','珊瑚小鱼','律动音柱','�
 const MODE_NAMES=['时钟','日期','静态图','动画','天气'];
 const TINT_NAMES=['蓝青','红','橙','绿','蓝','紫','白'];
 const FONT_NAMES=['经典','宽体'];
-const viewIds={control:'viewControl',paint:'viewControl',settings:'viewSettings',about:'viewAbout'};
+const viewIds={music:'viewMusic',control:'viewControl',paint:'viewControl',settings:'viewSettings',about:'viewAbout'};
 let currentView='control', settings=null, lastState=null, busy=false, pollTimer=null, scanning=false, scanned=false;
 
 /* ------------------------- navigation ------------------------- */
@@ -541,6 +587,7 @@ function switchFrameTab(tab){
 function showView(view){
   if(!viewIds[view])view='control';
   currentView=view;
+  musicView.show(view==='music');
   for(const id of new Set(Object.values(viewIds)))$(id).hidden = id!==viewIds[view];
   const navKey = view==='paint' ? 'paint' : view;
   document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active', b.dataset.view===navKey));
@@ -586,6 +633,8 @@ $('canvasFrame').addEventListener('load',hookFrameTabs);
 /* ------------------------- device card / polling ------------------------- */
 function modeText(s){
   if(!s)return '—';
+  $('musicTag').hidden=!s.music;
+  if(s.music)return '音乐';
   if(s.intro)return '开机动画';
   if(!s.power)return '已熄屏';
   if(s.weather&&s.power)return s.quality===2?'天气 · 缓存':'天气';
