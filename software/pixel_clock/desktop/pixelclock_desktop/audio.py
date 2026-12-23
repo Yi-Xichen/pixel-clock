@@ -11,19 +11,24 @@ BLOCK = 480  # 10 ms, independent of the requested display rate
 def _windows_audio():
     if sys.platform != "win32":
         raise RuntimeError("系统声音需要 Windows，可选择「节拍演示」试用。")
+    # SoundCard 0.4.6 calls CoInitializeEx at import and treats S_FALSE as
+    # an error. Let it import first on this worker, before taking our own
+    # COM reference. A cached import does not initialize subsequent threads.
+    try:
+        import soundcard
+    except Exception as exc:
+        detail = f"{type(exc).__name__}: {exc}"
+        raise RuntimeError(f"无法加载 soundcard（{detail}）") from exc
+
     import ctypes
     ole = ctypes.windll.ole32
-    # Enumeration and recording run on separate worker threads.
     result = ole.CoInitializeEx(None, 0)
     if result < 0:
-        raise RuntimeError("音频线程初始化失败，请重启桌面软件。")
+        raise RuntimeError(f"音频线程 COM 初始化失败（0x{result & 0xffffffff:08X}）")
     try:
-        try:
-            import soundcard
-        except Exception as exc:
-            raise RuntimeError("无法加载 soundcard，请重新运行启动脚本。") from exc
         yield soundcard
     finally:
+        # Both S_OK and S_FALSE must be balanced on this thread.
         ole.CoUninitialize()
 
 

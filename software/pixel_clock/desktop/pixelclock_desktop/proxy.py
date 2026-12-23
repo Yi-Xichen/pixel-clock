@@ -32,6 +32,9 @@ class DeviceProxy:
         return self.host if self.port == 80 else "%s:%d" % (self.host, self.port)
 
     def _remember(self, parsed):
+        # Album reads, saves and erases return slot arrays, not device state.
+        if not isinstance(parsed, dict):
+            return
         with self._lock:
             rgb = parsed.get("rgb")
             if isinstance(rgb, str) and len(rgb) == 768:

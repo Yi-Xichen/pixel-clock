@@ -1,10 +1,12 @@
+import builtins
+import ctypes
 import http.client
 import json
 import threading
 import time
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 
@@ -69,6 +71,54 @@ class SpectrumTests(unittest.TestCase):
 
 
 class CaptureTests(unittest.TestCase):
+    def test_soundcard_first_import_precedes_worker_com_init(self):
+        # SoundCard 0.4.6 initializes COM during import and rejects S_FALSE.
+        # Later worker threads see the cached module and need their own COM.
+        real_import = builtins.__import__
+        sc = object()
+        ole = Mock()
+        ole.CoInitializeEx.side_effect = [1, 0]
+        loaded = False
+
+        def import_module(name, *args, **kwargs):
+            nonlocal loaded
+            if name != "soundcard":
+                return real_import(name, *args, **kwargs)
+            if not loaded and ole.CoInitializeEx.called:
+                raise RuntimeError("Error 0x100000001")
+            loaded = True
+            return sc
+
+        with patch.object(audio.sys, "platform", "win32"), \
+                patch.object(ctypes, "windll", SimpleNamespace(ole32=ole), create=True), \
+                patch("builtins.__import__", side_effect=import_module):
+            with audio._windows_audio() as first:
+                self.assertIs(first, sc)
+            with self.assertRaisesRegex(RuntimeError, "stream error"):
+                with audio._windows_audio() as cached:
+                    self.assertIs(cached, sc)
+                    raise RuntimeError("stream error")
+        self.assertEqual(ole.CoInitializeEx.call_count, 2)
+        self.assertEqual(ole.CoUninitialize.call_count, 2)
+
+    def test_import_error_includes_original_detail(self):
+        real_import = builtins.__import__
+
+        def missing(name, *args, **kwargs):
+            if name == "soundcard":
+                raise ImportError("DLL load failed: _cffi_backend")
+            return real_import(name, *args, **kwargs)
+
+        ole = Mock()
+        ole.CoInitializeEx.return_value = 0
+        with patch.object(audio.sys, "platform", "win32"), \
+                patch.object(ctypes, "windll", SimpleNamespace(ole32=ole), create=True), \
+                patch("builtins.__import__", side_effect=missing):
+            with self.assertRaisesRegex(RuntimeError, "ImportError.*_cffi_backend"):
+                with audio._windows_audio():
+                    self.fail("failed import should not yield")
+        ole.CoInitializeEx.assert_not_called()
+
     def test_loopback_only_and_default_rebind(self):
         opened = []
 

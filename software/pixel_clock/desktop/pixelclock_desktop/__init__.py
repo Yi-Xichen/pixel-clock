@@ -4,4 +4,4 @@ from .app import DesktopApp, main
 from .simulator import Simulator
 
 __all__ = ["DesktopApp", "Simulator", "main"]
-__version__ = "1.3.0"
+__version__ = "1.3.1"

@@ -485,7 +485,7 @@ def main(argv=None):
     parser.add_argument("--no-gui", action="store_true",
                         help="不打开桌面窗口，只运行本地服务")
     parser.add_argument("--version", action="version",
-                        version="pixelclock-desktop 1.3.0")
+                        version="pixelclock-desktop 1.3.1")
     args = parser.parse_args(argv)
 
     settings_path = (Path(args.settings_file) if args.settings_file

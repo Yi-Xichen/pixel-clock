@@ -72,7 +72,7 @@ class CanvasServer(ThreadingHTTPServer):
 
 class _Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = "PixelClockDesktop/1.3"
+    server_version = "PixelClockDesktop/1.3.1"
 
     def log_message(self, fmt, *args):  # keep the console quiet
         pass

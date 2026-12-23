@@ -156,6 +156,36 @@ class ProxyTests(unittest.TestCase):
         self.assertTrue(frame["connected"])
         self.assertEqual(frame["label"], "时钟")
 
+    def test_album_responses_pass_through_without_replacing_state(self):
+        # Exercise both HTTP hops. A handler exception used to close the
+        # connection before the browser received the clock's JSON array.
+        app = DesktopApp(mode="device", device="127.0.0.1:%d" % self.device_port,
+                         host="127.0.0.1", port=0)
+        self.addCleanup(app.shutdown)
+        self.addCleanup(setattr, FakeDevice, "payload", FakeDevice.payload)
+        headers = {"Content-Type": "application/x-www-form-urlencoded"}
+        image = "4" * 256
+        for command, slots in (
+                ("album=1", ["", "", ""]),
+                ("store=1" + image, [image, "", ""]),
+                ("album=1", [image, "", ""]),
+                ("erase=1", ["", "", ""])):
+            with self.subTest(command=command[:7]):
+                if command.startswith("store"):
+                    rgb = "024" * 256
+                    FakeDevice.payload = json.dumps(
+                        dict(rgb=rgb, mode=1, power=1, version="8.3.2")).encode()
+                    self.assertEqual(request(app.url, "POST", "/draw",
+                                             "state=1", headers)[0], 200)
+                    self.assertEqual(app.backend.panel_frame()["rgb"], rgb)
+                before = app.backend.panel_frame()
+                FakeDevice.payload = json.dumps(slots).encode()
+                status, _, data = request(app.url, "POST", "/draw", command, headers)
+                self.assertEqual(status, 200)
+                self.assertEqual(data, FakeDevice.payload)
+                self.assertEqual(FakeDevice.seen[-1][-1], command.encode())
+                self.assertEqual(app.backend.panel_frame(), before)
+
     def test_unreachable_device(self):
         proxy = DeviceProxy("127.0.0.1", 1, timeout=1)
         with self.assertRaises(DeviceError):
