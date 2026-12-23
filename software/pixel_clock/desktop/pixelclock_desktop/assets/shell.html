@@ -148,7 +148,6 @@ input[type=text]::placeholder{color:#56687d}
 ::-webkit-scrollbar-thumb:hover{background:#31465c;border:2px solid transparent;background-clip:padding-box}
 @media (max-width:980px){.panel-grid,.two-col{grid-template-columns:1fr}.side{width:206px}}
 </style>
-<link rel="stylesheet" href="/music.css">
 <style id="liquid-glass">
 /* iOS 26 style Liquid Glass theme with white/black switching. Default: white. */
 :root{
@@ -402,7 +401,7 @@ html,*{scrollbar-width:none;-ms-overflow-style:none}
       <button type="button" data-theme-set="dark" aria-pressed="false">☾ 黑色</button>
     </div>
     <div class="side-foot">
-      <span>桌面版 v1.3.1</span>
+      <span>桌面版 v1.4.0</span>
       <button id="btnQuit" title="退出软件">退出</button>
     </div>
   </aside>
@@ -414,10 +413,10 @@ html,*{scrollbar-width:none;-ms-overflow-style:none}
     <div class="view" id="viewMusic" hidden>
       <div class="page"><div class="page-inner">
         <div class="page-head">
-          <div><h1>音乐律动</h1><p>将电脑正在播放的声音转成 32 × 8 点阵画面</p></div>
+          <div><h1>音乐律动</h1><p id="musicTarget">将电脑正在播放的声音转成 32 × 8 点阵画面</p></div>
           <button class="btn primary" id="musicToggle" disabled>▶　开始律动</button>
         </div>
-        <section class="music-display" aria-label="模拟器实时预览">
+        <section class="music-display" aria-label="律动实时预览">
           <header><span id="musicPhase" role="status">待机</span><span id="musicName"></span><span id="musicFps">— FPS</span></header>
           <canvas id="musicPreview" width="1280" height="320" aria-label="32 × 8 音乐律动"></canvas>
           <footer><span id="musicMessage">选择声音来源后开始律动</span><span id="musicLabel">标准频谱</span></footer>
@@ -440,6 +439,14 @@ html,*{scrollbar-width:none;-ms-overflow-style:none}
               <button class="music-choice" data-value="classic" aria-pressed="true"><i></i>经典</button>
               <button class="music-choice" data-value="aurora" aria-pressed="false"><i></i>极光</button>
             </div>
+          </div>
+          <div class="music-row" id="restoreRow" hidden>
+            <label for="musicRestore">停止后</label>
+            <select id="musicRestore">
+              <option value="clock">返回时钟</option>
+              <option value="previous">恢复原模式（临时图案回到时钟）</option>
+            </select>
+            <span id="musicStats"></span>
           </div>
           <div class="music-ranges">
             <div class="music-range"><label for="musicGain">灵敏度 <output id="gainOut">100%</output></label><input type="range" id="musicGain" min="25" max="200" step="5" value="100"></div>
@@ -519,7 +526,7 @@ html,*{scrollbar-width:none;-ms-overflow-style:none}
             <div class="logo"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="12" fill="none" stroke="#65ebc5" stroke-width="2.4"/><path d="M16 9v7l5 3" fill="none" stroke="#eaf1f8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="16" r="1.8" fill="#ffbe6b"/></svg></div>
             <div>
               <h2>像素时钟 · 桌面控制中心</h2>
-              <p>桌面版 v1.3.1 · 复用固件原始 canvas.html 与设备协议</p>
+              <p>桌面版 v1.4.0 · 复用固件原始 canvas.html 与设备协议</p>
             </div>
           </div>
         </div>

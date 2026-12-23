@@ -10,6 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import audio, paths
 from .proxy import DeviceError
+from .device_music import DeviceMusic
 from .protocol import PC_MAX_FORM
 
 MAX_API_BODY = 8192
@@ -42,6 +43,7 @@ class ProxyBackend:
 
     def __init__(self, proxy):
         self.proxy = proxy
+        self.music = DeviceMusic(proxy)
         self._html = None
         self._html_lock = threading.Lock()
 
@@ -53,7 +55,7 @@ class ProxyBackend:
 
     def draw(self, body):
         try:
-            return self.proxy.draw(body)
+            return self.music.draw(body)
         except DeviceError:
             return 502, b""
 
@@ -72,7 +74,7 @@ class CanvasServer(ThreadingHTTPServer):
 
 class _Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = "PixelClockDesktop/1.3.1"
+    server_version = "PixelClockDesktop/1.4.0"
 
     def log_message(self, fmt, *args):  # keep the console quiet
         pass

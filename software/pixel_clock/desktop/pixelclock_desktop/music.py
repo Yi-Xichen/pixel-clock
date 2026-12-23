@@ -1,4 +1,4 @@
-"""A temporary music layer owned by one simulator, never a device proxy."""
+"""Local audio analysis with a single replaceable frame for the active output."""
 from contextlib import closing
 import threading
 import time
@@ -10,7 +10,7 @@ DEFAULTS = dict(source="default", style="bars", palette="classic",
                 sensitivity=100, fps=25)
 
 
-def options(current, patch):
+def options(current, patch, fps_range=(10, 30)):
     if not isinstance(patch, dict) or patch.keys() - DEFAULTS.keys():
         raise ValueError("未知音乐设置")
     config = {**current, **patch}
@@ -18,7 +18,7 @@ def options(current, patch):
     if (not isinstance(source, str) or not 1 <= len(source) <= 512
             or config["style"] not in ("bars", "mirror", "pulse")
             or config["palette"] not in ("classic", "aurora")
-            or type(config["fps"]) is not int or not 10 <= config["fps"] <= 30
+            or type(config["fps"]) is not int or not fps_range[0] <= config["fps"] <= fps_range[1]
             or type(config["sensitivity"]) is not int
             or not 25 <= config["sensitivity"] <= 200):
         raise ValueError("音乐设置超出范围")
@@ -26,9 +26,11 @@ def options(current, patch):
 
 
 class Music:
-    def __init__(self, simulator):
+    def __init__(self, simulator=None):
         self.sim = simulator
-        self.lock = simulator._lock
+        self.lock = simulator._lock if simulator is not None else threading.RLock()
+        self.frame = None
+        self.brightness = 100
         self.config = DEFAULTS.copy()
         self.session = None
         self.rgb = None
@@ -47,6 +49,7 @@ class Music:
         with self.lock:
             if self.session is not None:
                 self.session.set()
+                self.frame = None
                 self.session = None
                 self.rgb = None
                 self.message = message
@@ -59,15 +62,16 @@ class Music:
             if action == "stop":
                 self.stop("已停止，恢复原显示。")
             elif action in ("start", "settings"):
-                config = options(self.config, patch)
+                config = options(self.config, patch, (10, 30) if self.sim is not None else (5, 15))
                 restart = (self.session is not None and
                            config["source"] != self.config["source"])
                 self.config = config
                 if restart or (action == "start" and self.session is None):
                     self.stop()
-                    stamp = self.sim.now_us()
-                    self.sim._tick(stamp, self.sim._local(stamp)[0])
-                    if self.sim.asleep:
+                    if self.sim is not None:
+                        stamp = self.sim.now_us()
+                        self.sim._tick(stamp, self.sim._local(stamp)[0])
+                    if self.sim is not None and self.sim.asleep:
                         raise ValueError("模拟器已熄屏，请先在控制中心唤醒。")
                     self.phase, self.message = "starting", "正在连接声音源…"
                     self.session = threading.Event()
@@ -112,7 +116,7 @@ class Music:
                             return
                         self.last_block = now
                         cfg = self.config
-                        brightness = self.sim._brightness()
+                        brightness = self.sim._brightness() if self.sim is not None else self.brightness
                     if now < deadline:
                         continue
                     dt = min(0.25, now - last)
@@ -124,9 +128,12 @@ class Music:
                     with self.lock:
                         if stop is not self.session:
                             return
-                        stamp = self.sim.now_us()
-                        self.sim._tick(stamp, self.sim._local(stamp)[0])
-                        if self.sim.asleep:
+                        if self.sim is None:
+                            self.frame = b"pixels=" + bytes(48 + ink for ink in pixels)
+                        else:
+                            stamp = self.sim.now_us()
+                            self.sim._tick(stamp, self.sim._local(stamp)[0])
+                        if self.sim is not None and self.sim.asleep:
                             self.stop("模拟器已熄屏，律动已停止。")
                             return
                         self.rgb, self.name = rgb, name

@@ -42,7 +42,7 @@ class DeviceProxy:
             self._state = parsed
             self._last_ok = time.monotonic()
 
-    def draw(self, body):
+    def draw(self, body, *, timeout=None):
         """POST body bytes to the device /draw. Returns (status, body bytes)."""
         headers = {
             "Host": self._authority(),
@@ -53,7 +53,7 @@ class DeviceProxy:
         }
         try:
             conn = http.client.HTTPConnection(self.host, self.port,
-                                              timeout=self.timeout)
+                                              timeout=self.timeout if timeout is None else timeout)
             try:
                 conn.request("POST", "/draw", body=body, headers=headers)
                 response = conn.getresponse()

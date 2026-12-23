@@ -189,6 +189,8 @@ class DesktopApp:
     def _start_backend(self, settings):
         """Create the backend described by settings. Caller holds the lock."""
         mode = settings["mode"]
+        if isinstance(self._backend, ProxyBackend):
+            self._backend.music.stop()
         if mode == "device":
             dev_host, dev_port = parse_device(settings["device"])
             if self._simulator is not None:
@@ -396,10 +398,9 @@ class DesktopApp:
     def music_action(self, action, patch=None):
         # Serialize starts with backend replacement and shutdown.
         with self._lock:
-            if self._simulator is None or self.stop_event.is_set():
-                return {"available": False, "running": False,
-                        "message": "音乐律动仅支持模拟器，请在设置中切换。"}
-            music = self._simulator.music
+            if self.stop_event.is_set():
+                return {"available": False, "running": False, "message": "软件正在退出。"}
+            music = self._simulator.music if self._simulator else self._backend.music
             if action == "status":
                 return music.status()
             return music.command(action, patch)
@@ -407,6 +408,8 @@ class DesktopApp:
     def shutdown(self):
         with self._lock:
             self.stop_event.set()
+            if isinstance(self._backend, ProxyBackend):
+                self._backend.music.stop()
             if self._simulator is not None:
                 self._simulator.music.stop()
         try:
@@ -485,7 +488,7 @@ def main(argv=None):
     parser.add_argument("--no-gui", action="store_true",
                         help="不打开桌面窗口，只运行本地服务")
     parser.add_argument("--version", action="version",
-                        version="pixelclock-desktop 1.3.1")
+                        version="pixelclock-desktop 1.4.0")
     args = parser.parse_args(argv)
 
     settings_path = (Path(args.settings_file) if args.settings_file

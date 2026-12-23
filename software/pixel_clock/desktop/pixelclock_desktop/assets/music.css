@@ -17,8 +17,8 @@
 #musicControls{display:grid;gap:17px;padding:18px 22px}
 .music-row>label,.music-row>strong,.music-range label{font-weight:600;font-size:13px}
 .music-row>label,.music-row>strong{min-width:68px}
-#musicSource{min-width:0;flex:1;background:var(--input-bg);padding:9px 11px;border-radius:12px;border:1px solid var(--input-line)}
-#musicSource option{background:Canvas;color:CanvasText}
+#musicSource,#musicRestore{min-width:0;flex:1;background:var(--input-bg);padding:9px 11px;border-radius:12px;border:1px solid var(--input-line)}
+#musicSource option,#musicRestore option{background:Canvas;color:CanvasText}
 #musicStyles,#musicPalettes{display:grid;gap:8px;flex:1;grid-template-columns:repeat(3,1fr)}
 #musicPalettes{grid-template-columns:repeat(2,1fr)}
 .music-choice{background:var(--seg-bg);color:var(--nav-text);padding:9px 4px;font-size:13px;border-radius:13px;display:flex;align-items:center;justify-content:center;gap:10px;border:1px solid var(--seg-line);cursor:pointer}
@@ -41,3 +41,8 @@
  #musicControls{padding:12px 18px;gap:9px}
  .music-ranges{padding-top:8px}
 }
+
+#musicStats{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+#musicPhase[data-phase=retry]:before,#musicPhase[data-phase=connecting]:before{background:#ffb54d}
+#musicMessage{overflow-wrap:anywhere}
+@media(max-height:820px){#viewMusic .page-inner{gap:10px}#musicControls{gap:11px}#musicPreview{width:min(100%,106vh)}}

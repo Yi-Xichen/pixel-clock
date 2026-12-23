@@ -4,9 +4,10 @@ const musicView = (() => {
   const gain = el('musicGain'), rate = el('musicRate');
   const ctx = el('musicPreview').getContext('2d');
   const styles = el('musicStyles'), colors = el('musicPalettes');
-  let visible = false, running = false, loaded = false, pending = false;
+  const restore = el('musicRestore');
+  let visible = false, running = false, target = null, pending = false;
   let timer, debounce, revision = 0, warning = '', deviceHint = '', lastRGB;
-  const phases = {playing:'律动中', starting:'连接中', silent:'等待声音', idle:'待机', error:'连接失败'};
+  const phases = {connecting:'连接时钟',retry:'重新连接',restoring:'恢复中',playing:'律动中', starting:'连接中', silent:'等待声音', idle:'待机', error:'连接失败'};
   const selected = group => group.querySelector('[aria-pressed=true]');
   function select(group, value) {
     for(const b of group.children) b.setAttribute('aria-pressed',String(b.dataset.value===value));
@@ -17,7 +18,7 @@ const musicView = (() => {
     el('musicLabel').textContent = selected(styles).textContent;
   }
   function config() {
-    return {source:source.value, style:selected(styles).dataset.value,
+    return {...(target?{previous:restore.value==='previous'}:{}), source:source.value, style:selected(styles).dataset.value,
             palette:selected(colors).dataset.value, fps:+rate.value, sensitivity:+gain.value};
   }
   function hydrate(c) {
@@ -46,10 +47,24 @@ const musicView = (() => {
     const tip=el('musicTip');
     tip.classList.toggle('warn',!!warning);
     tip.textContent=warning || (source.value==='demo'?'节拍演示使用合成信号，不播放声音，也不采集系统音频。':
-      deviceHint || '仅在本机分析播放声音，不录音、不保存。操作画板或切换到真实时钟会停止律动。');
+      deviceHint || '仅在本机分析播放声音，不录音、不保存。操作画板、控制中心或切换设备会停止律动。');
   }
   function render(s){
-    if(!loaded && s.config){hydrate(s.config);loaded=true;}
+    const device=s.device||'';
+    if(s.config && target!==device){
+      target=device;
+      rate.min=target?5:10;
+      rate.max=target?15:30;
+      restore.value=s.previous?'previous':'clock';
+      el('restoreRow').hidden=!target;
+      el('musicTarget').textContent=target?'真实时钟 · '+target+' · 自动调速，最高 15 FPS':'模拟器 · 32 × 8 点阵实时预览';
+      hydrate(s.config);
+    }
+    el('musicStats').textContent=target ? [
+      s.latency==null?'':s.latency+' ms',
+      '已发送 '+s.sent+' 帧',
+      s.failures?'失败 '+s.failures+' 次':''
+    ].filter(Boolean).join(' · ') : '';
     running=s.running;
     el('musicControls').hidden=!s.available;
     el('musicTag').hidden=!running;
@@ -60,7 +75,7 @@ const musicView = (() => {
     el('musicPhase').dataset.phase=s.phase||'idle';
     el('musicName').textContent=s.name||'';
     el('musicFps').textContent=(running && s.fps?s.fps.toFixed(1):'—')+' FPS';
-    el('musicMessage').textContent=s.message || (running?'模拟器实时预览':'选择声音来源后开始律动');
+    el('musicMessage').textContent=s.message || (running?(target?'最近确认接收的画面 · 本地预览':'模拟器实时预览'):'选择声音来源后开始律动');
     paint(s.rgb||'0'.repeat(768));
     hint();
   }
@@ -97,7 +112,7 @@ const musicView = (() => {
       const state=await api('status');
       if(id===revision)render(state);
     }catch(e){warning=e.message;hint();}
-    finally{schedule(running?32:600);}
+    finally{schedule(running?(target?65:32):600);}
   }
   // Serialize updates. Keep only the latest slider settings during a request.
   let dirty=false;
@@ -125,12 +140,14 @@ const musicView = (() => {
   }
   gain.oninput=rate.oninput=change;
   source.onchange=change;
+  restore.onchange=()=>send('settings');
   el('musicRefresh').onclick=refresh;
   toggle.onclick=()=>send(running?'stop':'start');
   document.addEventListener('visibilitychange',()=>schedule(0));
   return {show(on){
     visible=on;
-    if(on){refresh();schedule(0);}
-    else clearTimeout(timer);
+    revision++;
+    if(on){toggle.disabled=true;refresh();schedule(0);}
+    else {clearTimeout(timer);clearTimeout(debounce);target=null;}
   }};
 })();

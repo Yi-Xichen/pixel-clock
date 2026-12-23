@@ -272,5 +272,9 @@ class MusicAPITests(unittest.TestCase):
         self.api('start', {'source': 'demo'})
         self.assertTrue(self.app.apply_settings({'mode': 'device', 'device': '127.0.0.1'})['ok'])
         self.assertFalse(music.status()['running'])
-        self.assertEqual(self.api('start', {'source': 'demo'})[0], 409)
-        self.assertFalse(self.api('status')[1]['available'])
+        device = self.api('status')[1]
+        self.assertTrue(device['available'])
+        self.assertEqual(device['device'], '127.0.0.1')
+        self.assertFalse(device['running'])
+        self.assertEqual(device['config']['fps'], 12)
+        self.assertEqual(self.api('settings', {'fps': 20})[0], 400)
