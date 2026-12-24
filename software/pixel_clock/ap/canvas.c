@@ -13,6 +13,7 @@
 
 static beken_mutex_t guard;
 static beken_thread_t web_task;
+static beken_thread_t udp_task;
 static uint32_t sta_address;
 static pc_player player;
 static char request[PC_MAX_FORM+2048];
@@ -217,7 +218,7 @@ static int state_json(const char *ip)
     if (!ok) return 0;
     size_t room=sizeof(response)-sizeof(preview_rgb);
     int n=snprintf(response,room,
-        "{\"version\":\"" PC_VERSION "\",\"ip\":\"%s\",\"rssi\":%d,\"uptime\":%u,"
+        "{\"version\":\"" PC_VERSION "\",\"udp\":1,\"ip\":\"%s\",\"rssi\":%d,\"uptime\":%u,"
         "\"time\":%u,\"date\":%u,\"synced\":%u,\"font\":%u,\"tint\":%u,"
         "\"level\":%u,\"h12\":%u,\"blink\":%u,\"power\":%u,\"mode\":%u,"
         "\"boot\":%u,\"effect\":%u,\"intro\":%u,\"filled\":%u,"
@@ -326,6 +327,63 @@ static int listen_at(uint32_t address)
     return fd;
 }
 
+#define PC_UDP_PORT 8192u
+#define PC_UDP_PACKET (8u+MATRIX_COUNT)
+
+static uint32_t udp_u32(const unsigned char *p)
+{
+    return ((uint32_t)p[0]<<24)|((uint32_t)p[1]<<16)|
+           ((uint32_t)p[2]<<8)|p[3];
+}
+
+/* Best-effort frame path for music streaming. HTTP remains the control path. */
+static void udp_worker(void *unused)
+{
+    (void)unused;
+    for (;;) {
+        int fd=lwip_socket(AF_INET,SOCK_DGRAM,0);
+        if (fd<0) {
+            BK_LOGW("canvas","CLOCK6 UDP socket failed, retry in 5s\r\n");
+            rtos_delay_milliseconds(5000);
+            continue;
+        }
+        struct sockaddr_in addr={0};
+        addr.sin_family=AF_INET;
+        addr.sin_port=htons(PC_UDP_PORT);
+        addr.sin_addr.s_addr=htonl(INADDR_ANY);
+        if (lwip_bind(fd,(struct sockaddr *)&addr,sizeof(addr))<0) {
+            lwip_close(fd);
+            BK_LOGW("canvas","CLOCK6 UDP bind failed, retry in 5s\r\n");
+            rtos_delay_milliseconds(5000);
+            continue;
+        }
+        timeout_fd(fd,SO_RCVTIMEO);
+        BK_LOGI("canvas","CLOCK6 UDP frame port %u\r\n",(unsigned)PC_UDP_PORT);
+        unsigned char packet[PC_UDP_PACKET];
+        char body[7+MATRIX_COUNT+1];
+        uint32_t last=0;
+        int have_last=0;
+        for (;;) {
+            struct sockaddr_in from={0};
+            socklen_t from_length=sizeof(from);
+            int n=(int)lwip_recvfrom(fd,packet,sizeof(packet),0,
+                                     (struct sockaddr *)&from,&from_length);
+            if (n<=0) continue;
+            if ((unsigned)n!=PC_UDP_PACKET || memcmp(packet,"PCU1",4)) continue;
+            uint32_t sequence=udp_u32(packet+4);
+            if (have_last && (int32_t)(sequence-last)<=0) continue;
+            memcpy(body,"pixels=",7);
+            memcpy(body+7,packet+8,MATRIX_COUNT);
+            body[7+MATRIX_COUNT]=0;
+            pc_clip next;
+            if (!pc_parse_clip(body,7+MATRIX_COUNT,&next)) continue;
+            if (!publish(&next)) continue;
+            last=sequence;
+            have_last=1;
+        }
+    }
+}
+
 static void canvas_worker(void *unused)
 {
     (void)unused;
@@ -358,5 +416,10 @@ int pc_canvas_start(void)
     boot_us=bk_aon_rtc_get_us();
     int rc=rtos_init_mutex(&guard);
     if (rc!=BK_OK) return rc;
-    return rtos_create_thread(&web_task,6,"pc_canvas",canvas_worker,6144,0);
+    rc=rtos_create_thread(&web_task,6,"pc_canvas",canvas_worker,6144,0);
+    if (rc!=BK_OK) return rc;
+    rc=rtos_create_thread(&udp_task,6,"pc_udp",udp_worker,4096,0);
+    if (rc!=BK_OK)
+        BK_LOGW("canvas","CLOCK6 UDP task failed %d, HTTP remains available\r\n",rc);
+    return BK_OK;
 }
