@@ -2,7 +2,8 @@
 
 The clock only accepts requests whose Host and Origin name its own IP
 (ap/http_form.h), so the proxy rewrites those headers. The original
-canvas.html is still served locally and is never modified.
+canvas.html is still served locally and is never modified. Requests reuse
+a keep-alive connection when the firmware supports it.
 """
 
 import http.client
@@ -24,6 +25,8 @@ class DeviceProxy:
         self.port = int(port)
         self.timeout = timeout
         self._lock = threading.Lock()
+        self._http_lock = threading.Lock()
+        self._conn = None
         self._rgb = BLANK_RGB
         self._state = None
         self._last_ok = 0.0
@@ -42,27 +45,43 @@ class DeviceProxy:
             self._state = parsed
             self._last_ok = time.monotonic()
 
+    def _drop_connection(self):
+        conn, self._conn = self._conn, None
+        if conn is not None:
+            try:
+                conn.close()
+            except OSError:
+                pass
+
     def draw(self, body, *, timeout=None):
         """POST body bytes to the device /draw. Returns (status, body bytes)."""
+        timeout_value = self.timeout if timeout is None else timeout
         headers = {
             "Host": self._authority(),
             "Origin": "http://" + self._authority(),
             "Content-Type": "application/x-www-form-urlencoded",
             "Content-Length": str(len(body)),
-            "Connection": "close",
+            "Connection": "keep-alive",
         }
-        try:
-            conn = http.client.HTTPConnection(self.host, self.port,
-                                              timeout=self.timeout if timeout is None else timeout)
+        with self._http_lock:
             try:
+                if self._conn is None:
+                    self._conn = http.client.HTTPConnection(
+                        self.host, self.port, timeout=timeout_value)
+                else:
+                    self._conn.timeout = timeout_value
+                    if self._conn.sock is not None:
+                        self._conn.sock.settimeout(timeout_value)
+                conn = self._conn
                 conn.request("POST", "/draw", body=body, headers=headers)
                 response = conn.getresponse()
                 data = response.read()
                 status = response.status
-            finally:
-                conn.close()
-        except (OSError, http.client.HTTPException) as exc:
-            raise DeviceError(str(exc)) from exc
+                if response.will_close:
+                    self._drop_connection()
+            except (OSError, http.client.HTTPException) as exc:
+                self._drop_connection()
+                raise DeviceError(str(exc)) from exc
         if status == 200 and data:
             try:
                 self._remember(json.loads(data.decode("utf-8")))
