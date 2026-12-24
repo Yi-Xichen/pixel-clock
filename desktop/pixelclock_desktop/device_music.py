@@ -9,7 +9,7 @@ from .protocol import PC_STILL, PC_MOTION, PC_INTRO_PRESETS
 
 MODES = (b"clock", b"date", b"still", b"motion", b"weather")
 TIMEOUT = 0.8
-CHECK_PERIOD = 1.25
+CHECK_PERIOD = .75
 
 
 class Pacer:
