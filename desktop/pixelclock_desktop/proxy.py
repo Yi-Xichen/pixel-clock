@@ -68,25 +68,34 @@ class DeviceProxy:
             "Content-Length": str(len(body)),
             "Connection": "keep-alive",
         }
+        # A keep-alive socket can expire while the music thread is waiting.
+        # Retry only idempotent reads and pixel frames. Replaying mode/next/store
+        # commands could change the display twice.
+        retryable = body in (b"state=1", b"album=1") or body.startswith(b"pixels=")
+        attempts = 2 if retryable else 1
         with self._http_lock:
-            try:
-                if self._conn is None:
-                    self._conn = http.client.HTTPConnection(
-                        self.host, self.port, timeout=timeout_value)
-                else:
-                    self._conn.timeout = timeout_value
-                    if self._conn.sock is not None:
-                        self._conn.sock.settimeout(timeout_value)
-                conn = self._conn
-                conn.request("POST", "/draw", body=body, headers=headers)
-                response = conn.getresponse()
-                data = response.read()
-                status = response.status
-                if response.will_close:
+            for attempt in range(attempts):
+                try:
+                    if self._conn is None:
+                        self._conn = http.client.HTTPConnection(
+                            self.host, self.port, timeout=timeout_value)
+                    else:
+                        self._conn.timeout = timeout_value
+                        if self._conn.sock is not None:
+                            self._conn.sock.settimeout(timeout_value)
+                    conn = self._conn
+                    conn.request("POST", "/draw", body=body, headers=headers)
+                    response = conn.getresponse()
+                    data = response.read()
+                    status = response.status
+                    if response.will_close:
+                        self._drop_connection()
+                    break
+                except (OSError, http.client.HTTPException) as exc:
                     self._drop_connection()
-            except (OSError, http.client.HTTPException) as exc:
-                self._drop_connection()
-                raise DeviceError(str(exc)) from exc
+                    if attempt + 1 < attempts:
+                        continue
+                    raise DeviceError(str(exc)) from exc
         if status == 200 and data:
             try:
                 self._remember(json.loads(data.decode("utf-8")))
