@@ -218,7 +218,8 @@ class DeviceTests(unittest.TestCase):
 class PolicyTests(unittest.TestCase):
     def test_adaptive_rate_and_backoff(self):
         pacer = Pacer()
-        self.assertGreater(pacer.success(.2, 15), .07)
+        self.assertAlmostEqual(pacer.success(.2, 15), .004, places=3)
+        self.assertAlmostEqual(pacer.interval, .204, places=3)
         slow = pacer.interval
         for _ in range(50):
             pacer.success(.005, 15)
