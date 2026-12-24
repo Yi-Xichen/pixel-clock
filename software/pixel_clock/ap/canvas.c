@@ -170,15 +170,15 @@ static int send_all(int fd,const char *data,size_t length)
     return 1;
 }
 
-static int reply(int fd,const char *status,const char *body)
+static int reply(int fd,const char *status,const char *body,int keep_alive)
 {
     char header[256];
     size_t length=strlen(body);
     const char *type=body==response ? "application/json" : "text/html";
     int n=snprintf(header,sizeof(header),"HTTP/1.1 %s\r\nContent-Type: %s; charset=utf-8\r\n"
         "Content-Length: %u\r\nCache-Control: no-store\r\nX-Frame-Options: DENY\r\n"
-        "Connection: keep-alive\r\n\r\n",
-        status,type,(unsigned)length);
+        "Connection: %s\r\n\r\n",
+        status,type,(unsigned)length,keep_alive ? "keep-alive" : "close");
     if (n<=0 || (size_t)n>=sizeof(header) || !send_all(fd,header,(size_t)n))
         return 0;
     return send_all(fd,body,length);
@@ -249,13 +249,15 @@ static int album_json(void)
 
 static void handle(int fd,uint32_t address,const char *ip)
 {
+    enum { HTTP_BURST = 8 };
+    unsigned served=0;
     if (timeout_fd(fd,SO_RCVTIMEO) || timeout_fd(fd,SO_SNDTIMEO)) return;
     for (;;) {
         size_t used=0;
         char *body=NULL;
         int length=-1;
         uint64_t start=bk_aon_rtc_get_us();
-        int served=0;
+        int completed=0;
         while (used<sizeof(request)-1 && bk_aon_rtc_get_us()-start<4000000u) {
             int n=(int)lwip_recv(fd,request+used,sizeof(request)-1-used,0);
             if (n<=0 || address!=address_now()) return;
@@ -272,33 +274,36 @@ static void handle(int fd,uint32_t address,const char *ip)
             size_t received=(size_t)(request+used-body);
             if (received<(size_t)length) continue;
             if (received!=(size_t)length) break;
+            int keep=served+1u<HTTP_BURST;
             if (!length) {
-                if (!reply(fd,"200 OK",canvas_html)) return;
-                served=1;
+                if (!reply(fd,"200 OK",canvas_html,keep)) return;
+                completed=1;
                 break;
             }
             pc_clip next;
             pc_command cmd=pc_parse_command(body);
             if (cmd.field==PC_STORE || cmd.field==PC_ERASE || !strcmp(body,"album=1")) {
                 if ((!cmd.field || apply_command(cmd)) && album_json()) {
-                    if (!reply(fd,"200 OK",response)) return;
-                } else if (!reply(fd,"503 Service Unavailable","")) return;
+                    if (!reply(fd,"200 OK",response,keep)) return;
+                } else if (!reply(fd,"503 Service Unavailable","",keep)) return;
             } else if (cmd.field || !strcmp(body,"state=1")) {
                 if ((!cmd.field || apply_command(cmd)) && state_json(ip)) {
-                    if (!reply(fd,"200 OK",response)) return;
-                } else if (!reply(fd,"503 Service Unavailable","")) return;
+                    if (!reply(fd,"200 OK",response,keep)) return;
+                } else if (!reply(fd,"503 Service Unavailable","",keep)) return;
             } else if (pc_parse_clip(body,received,&next)) {
                 if (publish(&next)) {
-                    if (!reply(fd,"204 No Content","")) return;
-                } else if (!reply(fd,"503 Service Unavailable","")) return;
+                    if (!reply(fd,"204 No Content","",keep)) return;
+                } else if (!reply(fd,"503 Service Unavailable","",keep)) return;
             } else break;
-            served=1;
+            completed=1;
             break;
         }
-        if (!served) {
-            reply(fd,"400 Bad Request","");
+        if (!completed) {
+            reply(fd,"400 Bad Request","",0);
             return;
         }
+        served++;
+        if (served>=HTTP_BURST) return;
     }
 }
 static int listen_at(uint32_t address)
