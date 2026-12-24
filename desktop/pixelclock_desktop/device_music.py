@@ -69,13 +69,14 @@ class DeviceMusic:
         self.sent = 0
         self.failures = 0
         self.cache = None
+        self.transport = "idle"
 
     def status(self):
         with self.audio.lock:
             data = self.audio.status()
             data.update(device=self.proxy._authority(), fps=self.rate, rgb=self.confirmed,
                         latency=self.latency, sent=self.sent, failures=self.failures,
-                        link=self.link, previous=self.previous)
+                        link=self.link, transport=self.transport, previous=self.previous)
             if self.note:
                 data["message"] = self.note
             if self.link in ("connecting", "retry", "restoring"):
@@ -178,6 +179,8 @@ class DeviceMusic:
     def _send(self):
         pacer = Pacer()
         original = last = None
+        udp_mode = False
+        sequence = int(time.monotonic() * 1000) & 0xffffffff
         changed = False
         unconfirmed = None
         check_at = frame_at = 0
@@ -194,6 +197,8 @@ class DeviceMusic:
                             break
                         if original is None:
                             original = state
+                            udp_mode = state.get("udp") == 1
+                            self.transport = "udp" if udp_mode else "http"
                         if not state["power"]:
                             self.audio.stop("设备已熄屏，律动已停止。")
                             break
@@ -216,23 +221,39 @@ class DeviceMusic:
                         break
                     start = time.monotonic()
                     try:
-                        self._request(body, 204)
+                        if udp_mode:
+                            self.proxy.udp_frame(body, sequence)
+                            sequence = (sequence + 1) & 0xffffffff
+                            now = time.monotonic()
+                            delay = max(.001, 1 / target - (now - start))
+                        else:
+                            self._request(body, 204)
+                            now = time.monotonic()
+                            delay = pacer.success(now-start, target)
                     except DeviceError:
-                        # The first frame may have been accepted before the
-                        # connection closed. Check ownership before restoring.
-                        unconfirmed = preview
-                        raise
-                    now = time.monotonic()
+                        if not udp_mode:
+                            unconfirmed = preview
+                            raise
+                        udp_mode = False
+                        self.transport = "http"
+                        self.proxy.close_udp()
+                        self.note = "UDP 不可用，已切换 HTTP"
+                        try:
+                            self._request(body, 204)
+                        except DeviceError:
+                            unconfirmed = preview
+                            raise
+                        now = time.monotonic()
+                        delay = pacer.success(now-start, target)
                     changed = True
                     unconfirmed = None
                     last, frame_at = body, now
-                    delay = pacer.success(now-start, target)
                     count += 1
                     with self.audio.lock:
                         self.link, self.note = "live", ""
                         self.sent += 1
                         self.confirmed = preview
-                        self.latency = round((now-start)*1000)
+                        self.latency = None if udp_mode else round((now-start)*1000)
                         if now - since >= 1:
                             self.rate = round(count/(now-since), 1)
                             count, since = 0, now
@@ -248,6 +269,7 @@ class DeviceMusic:
         except Exception as exc:
             self.audio.stop("推送失败：" + str(exc)[:140], "error")
         finally:
+            self.proxy.close_udp()
             restored = ""
             if unconfirmed and not changed and not self.skip_restore:
                 try:
@@ -260,5 +282,6 @@ class DeviceMusic:
                 restored = self._restore(original)
             with self.audio.lock:
                 self.link, self.rate, self.latency = "idle", 0, None
+                self.transport = "idle"
                 self.cache, self.note, self.confirmed = None, "", None
                 self.audio.message = (self.audio.message + restored) or "已停止律动。"
