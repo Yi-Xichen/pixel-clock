@@ -1,6 +1,7 @@
 """UDP frame protocol tests. No clock or hardware needed."""
 import socket
 import struct
+import threading
 import unittest
 
 import pixelclock_desktop.proxy as proxy_module
@@ -28,6 +29,35 @@ class UdpFrameTests(unittest.TestCase):
             proxy.close_udp()
             proxy_module.UDP_PORT = old_port
             receiver.close()
+
+    def test_retries_frame_after_keepalive_close(self):
+        listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(2)
+        port = listener.getsockname()[1]
+        accepted = []
+
+        def serve():
+            for index in range(2):
+                conn, _ = listener.accept()
+                accepted.append(index)
+                conn.recv(1024)
+                if index == 0:
+                    conn.close()
+                    continue
+                conn.sendall(
+                    b"HTTP/1.1 204 No Content\r\n"
+                    b"Content-Length: 0\r\nConnection: close\r\n\r\n")
+                conn.close()
+
+        threading.Thread(target=serve, daemon=True).start()
+        proxy = DeviceProxy("127.0.0.1", port, timeout=1)
+        try:
+            self.assertEqual(proxy.draw(b"pixels=" + b"0" * 256)[0], 204)
+            self.assertEqual(len(accepted), 2)
+        finally:
+            proxy.close_udp()
+            listener.close()
 
     def test_rejects_invalid_frame(self):
         proxy = DeviceProxy("127.0.0.1")
