@@ -8,11 +8,14 @@ a keep-alive connection when the firmware supports it.
 
 import http.client
 import json
+import socket
+import struct
 import threading
 import time
 
 BLANK_RGB = "0" * 768
 _MODE_LABELS = ("时钟", "日期", "静态图", "动画", "天气")
+UDP_PORT = 8192
 
 
 class DeviceError(Exception):
@@ -27,6 +30,8 @@ class DeviceProxy:
         self._lock = threading.Lock()
         self._http_lock = threading.Lock()
         self._conn = None
+        self._udp_lock = threading.Lock()
+        self._udp_sock = None
         self._rgb = BLANK_RGB
         self._state = None
         self._last_ok = 0.0
@@ -88,6 +93,30 @@ class DeviceProxy:
             except (ValueError, UnicodeDecodeError):
                 pass
         return status, data
+
+    def udp_frame(self, body, sequence):
+        """Send one unacknowledged music frame over the optional UDP path."""
+        if not isinstance(body, bytes) or not body.startswith(b"pixels=") or len(body) != 263:
+            raise DeviceError("无效的 UDP 画面")
+        packet = b"PCU1" + struct.pack("!I", sequence & 0xffffffff) + body[7:]
+        with self._udp_lock:
+            if self._udp_sock is None:
+                try:
+                    self._udp_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                except OSError as exc:
+                    raise DeviceError(str(exc)) from exc
+            try:
+                self._udp_sock.sendto(packet, (self.host, UDP_PORT))
+            except OSError as exc:
+                self._udp_sock.close()
+                self._udp_sock = None
+                raise DeviceError(str(exc)) from exc
+
+    def close_udp(self):
+        with self._udp_lock:
+            if self._udp_sock is not None:
+                self._udp_sock.close()
+                self._udp_sock = None
 
     def panel_frame(self):
         with self._lock:
