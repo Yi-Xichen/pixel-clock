@@ -21,8 +21,8 @@ class Pacer:
     def success(self, latency, target):
         self.failures = 0
         # Give the serial firmware listener time for controls and state reads.
-        self.interval = max(1 / target, latency + .004, self.interval * .90)
-        return max(.004, self.interval - latency)
+        self.interval = max(1 / target, latency * 1.4 + .008, self.interval * .93)
+        return max(.012, self.interval - latency)
 
     def failure(self):
         self.failures += 1
@@ -51,7 +51,7 @@ class DeviceMusic:
     def __init__(self, proxy):
         self.proxy = proxy
         self.audio = Music()
-        self.audio.config["fps"] = 15
+        self.audio.config["fps"] = 12
         self.previous = False
         # Only user actions take the gate. Never wait for HTTP under audio.lock.
         self.gate = threading.RLock()

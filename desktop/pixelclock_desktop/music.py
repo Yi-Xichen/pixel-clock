@@ -62,7 +62,7 @@ class Music:
             if action == "stop":
                 self.stop("已停止，恢复原显示。")
             elif action in ("start", "settings"):
-                config = options(self.config, patch, (10, 30) if self.sim is not None else (5, 30))
+                config = options(self.config, patch, (10, 30) if self.sim is not None else (5, 15))
                 restart = (self.session is not None and
                            config["source"] != self.config["source"])
                 self.config = config
