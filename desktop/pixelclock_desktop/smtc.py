@@ -1,5 +1,6 @@
 """Read the current Windows System Media Transport Controls session."""
 import asyncio
+from datetime import datetime, timezone
 import sys
 import time
 
@@ -22,7 +23,7 @@ def _seconds(value):
 def _status_name(value):
     if value is None:
         return "unknown"
-    text = str(value).rsplit(".", 1)[-1].lower()
+    text = getattr(value, "name", str(value)).rsplit(".", 1)[-1].lower()
     return text.replace("_", "-")
 
 
@@ -40,10 +41,23 @@ async def _read_session():
     playback = session.get_playback_info()
     timeline = session.get_timeline_properties()
     position = _seconds(getattr(timeline, "position", None))
+    status = _status_name(getattr(playback, "playback_status", None))
+    rate = getattr(playback, "playback_rate", None)
+    rate = 1.0 if rate is None else max(0.0, float(rate))
     duration = _seconds(getattr(timeline, "end_time", None))
     if duration is not None:
         start = _seconds(getattr(timeline, "start_time", None)) or 0
         duration -= start
+        if position is not None:
+            position -= start
+    updated = getattr(timeline, "last_updated_time", None)
+    if not duration and not position:
+        position = None
+    elif position is not None and status == "playing" and updated and updated.year >= 1970:
+        age = (datetime.now(timezone.utc) - updated.astimezone(timezone.utc)).total_seconds()
+        position += max(0, age) * rate
+        if duration and duration > 0:
+            position = min(position, duration)
     return {
         "available": True,
         "session": True,
@@ -51,8 +65,9 @@ async def _read_session():
         "title": getattr(properties, "title", "") or "",
         "artist": getattr(properties, "artist", "") or "",
         "album": getattr(properties, "album_title", "") or "",
-        "status": _status_name(getattr(playback, "playback_status", None)),
-        "position": max(0.0, position or 0.0),
+        "status": status,
+        "rate": rate,
+        "position": max(0.0, position) if position is not None else None,
         "duration": max(0.0, duration) if duration is not None else None,
         "updated": time.monotonic(),
     }

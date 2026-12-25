@@ -500,7 +500,7 @@ class Simulator:
             if self.asleep:
                 label = "已熄屏"
             elif self.music.rgb is not None:
-                label = "音乐律动"
+                label = "点阵歌词" if self.music.phase == "lyrics" else "音乐律动"
             elif ctx["weather_frame"]:
                 label = "天气"
             return {

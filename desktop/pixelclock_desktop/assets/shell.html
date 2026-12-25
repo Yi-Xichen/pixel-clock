@@ -462,8 +462,9 @@ html,*{scrollbar-width:none;-ms-overflow-style:none}
             <div class="music-range"><label for="musicRate">目标帧率 <output id="rateOut">25 FPS</output></label><input type="range" id="musicRate" min="10" max="30" value="25"></div>
           </div>
           <section class="lyrics-card" id="lyricsCard" hidden>
-            <audio id="musicAudio" preload="metadata"></audio>
+            <audio id="musicAudio" preload="metadata" controls></audio>
             <div class="lyrics-controls">
+              <label><input type="checkbox" id="lyricsMatrix"> 点阵显示歌词（L1）</label>
               <button class="btn small" id="lyricsPlay">▶ 播放本地音频</button>
               <button class="btn small" id="lyricsStop">■ 停止音频</button>
               <label for="lyricsOffset">歌词偏移 <output id="lyricsOffsetOut">0 ms</output></label>

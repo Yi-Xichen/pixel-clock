@@ -189,6 +189,16 @@ class DeviceTests(unittest.TestCase):
             self.assertGreaterEqual(b-a, .17)
         self.assertEqual(self.bodies()[-1], b"mode=clock")
 
+    def test_lyrics_use_normal_device_transport_and_restore(self):
+        from pixelclock_desktop.lyrics_matrix import render
+        cue = dict(text="Pixel clock", elapsed=1, duration=4, rate=0)
+        self.start(lyric=cue)
+        wait_for(lambda: self.status()["sent"])
+        self.assertIn(b"pixels=" + bytes(48 + ink for ink in render("Pixel clock", 1, 4)),
+                      self.bodies())
+        self.stop()
+        self.assertEqual(self.bodies()[-1], b"mode=clock")
+
     def test_reject_and_sleep_do_not_write_again(self):
         self.srv.reject = True
         self.start()
