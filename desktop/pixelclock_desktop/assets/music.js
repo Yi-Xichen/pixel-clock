@@ -6,11 +6,12 @@ const musicView = (() => {
   const styles = el('musicStyles'), colors = el('musicPalettes');
   const restore = el('musicRestore');
   const localFiles = el('localFiles'), audioFile = el('musicAudioFile');
+  const smtcFiles = el('smtcFiles'), smtcLyricFile = el('smtcLyricFile');
   const lyricFile = el('musicLyricFile'), audio = el('musicAudio');
   const lyricsCard = el('lyricsCard'), lyricsOffset = el('lyricsOffset');
   let visible = false, running = false, target = null, pending = false;
-  let timer, debounce, revision = 0, warning = '', deviceHint = '', lastRGB;
-  let audioURL = '', audioName = '', lyricLines = [], lyricBaseOffset = 0;
+  let timer, smtcTimer, debounce, revision = 0, warning = '', deviceHint = '', lastRGB;
+  let audioURL = '', audioName = '', lyricLines = [], lyricBaseOffset = 0, smtcState = null;
   const phases = {connecting:'连接时钟',retry:'重新连接',restoring:'恢复中',playing:'律动中', starting:'连接中', silent:'等待声音', idle:'待机', error:'连接失败'};
   const selected = group => group.querySelector('[aria-pressed=true]');
   function select(group, value) {
@@ -23,7 +24,7 @@ const musicView = (() => {
     el('lyricsOffsetOut').textContent = lyricsOffset.value+' ms';
   }
   function sourceForCapture() {
-    return source.value==='local' ? 'default' : source.value;
+    return source.value==='local' || source.value==='smtc' ? 'default' : source.value;
   }
   function config() {
     return {...(target?{previous:restore.value==='previous'}:{}), source:sourceForCapture(),
@@ -33,7 +34,7 @@ const musicView = (() => {
   function hydrate(c) {
     if(!Array.from(source.options).some(o=>o.value===c.source))
       source.add(new Option('上次使用的设备',c.source));
-    if(source.value!=='local')source.value=c.source;
+    if(source.value!=='local' && source.value!=='smtc')source.value=c.source;
     select(styles,c.style);
     select(colors,c.palette);
     gain.value=c.sensitivity; rate.value=c.fps;
@@ -58,11 +59,12 @@ const musicView = (() => {
     if(warning){tip.textContent=warning;return;}
     if(source.value==='demo')tip.textContent='节拍演示使用合成信号，不播放声音，也不采集系统音频。';
     else if(source.value==='local')tip.textContent='本地音频在软件窗口播放，系统声音回环用于律动。请选择音频和 LRC 文件。';
+    else if(source.value==='smtc')tip.textContent=smtcState?.error || (smtcState?.session?'已连接 Windows 媒体会话，歌词按播放器进度同步。':'未找到正在播放的外部播放器。');
     else tip.textContent=deviceHint || '仅在本机分析播放声音，不录音、不保存。操作画板、控制中心或切换设备会停止律动。';
   }
   function renderLyrics() {
     if(!lyricsCard || source.value!=='local')return;
-    const position=(audio.currentTime||0)+Number(lyricsOffset.value)/1000+lyricBaseOffset;
+    const position=(source.value==='smtc'?(smtcState?.position||0):(audio.currentTime||0))+Number(lyricsOffset.value)/1000+lyricBaseOffset;
     let index=-1, low=0, high=lyricLines.length;
     while(low<high){const mid=(low+high)>>1;if(lyricLines[mid].time<=position){index=mid;low=mid+1;}else high=mid;}
     el('lyricsPrev').textContent=index>0?lyricLines[index-1].text:'';
@@ -102,14 +104,16 @@ const musicView = (() => {
   function showLocal() {
     const on=source.value==='local';
     localFiles.hidden=!on;
-    lyricsCard.hidden=!on;
-    if(on)renderLyrics();
+    smtcFiles.hidden=source.value!=='smtc';
+    lyricsCard.hidden=!on && source.value!=='smtc';
+    if(on || source.value==='smtc')renderLyrics();
   }
   function render(s){
     const device=s.device||'';
     if(s.config && target!==device){
       target=device;
       rate.min=target?5:10;
+      rate.max=target?15:30;
       rate.max=target?30:30;
       restore.value=s.previous?'previous':'clock';
       el('restoreRow').hidden=!target;
@@ -131,7 +135,8 @@ const musicView = (() => {
     toggle.classList.toggle('running',running);
     el('musicPhase').textContent=s.available?phases[s.phase]:'真实时钟';
     el('musicPhase').dataset.phase=s.phase||'idle';
-    el('musicName').textContent=source.value==='local'?(audioName||'本地音频'):(s.name||'');
+    el('musicName').textContent=source.value==='local'?(audioName||'本地音频'):
+      (source.value==='smtc'?[smtcState?.title,smtcState?.artist].filter(Boolean).join(' · '):(s.name||''));
     el('musicFps').textContent=(running && s.fps?s.fps.toFixed(1):'—')+' FPS';
     el('musicMessage').textContent=s.message || (running?(target?'最近确认接收的画面 · 本地预览':'模拟器实时预览'):'选择声音来源后开始律动');
     paint(s.rgb||'0'.repeat(768));
@@ -152,13 +157,23 @@ const musicView = (() => {
     btn.disabled=true;
     try{
       const r=await api('devices'), old=source.value;
-      source.options.length=3;
+      source.options.length=4;
       for(const d of r.devices)source.add(new Option(d.name+(d.default?'（默认）':''),d.id));
       if(!Array.from(source.options).some(o=>o.value===old))source.add(new Option('设备不可用，请重新选择',old));
       source.value=old;
       deviceHint=r.error || (!r.devices.length?'未找到播放设备，请检查连接或选择节拍演示。':'');
     }catch(e){deviceHint=e.message;}
     finally{btn.disabled=false;hint();}
+  }
+  async function pollSmtc(){
+    if(!visible || source.value!=='smtc')return;
+    try{smtcState=await api('smtc');warning='';}
+    catch(e){smtcState={available:false,session:false,error:e.message};}
+    if(source.value==='smtc'){
+      renderLyrics();hint();
+      el('musicName').textContent=[smtcState?.title,smtcState?.artist].filter(Boolean).join(' · ')||'外部播放器';
+    }
+    clearTimeout(smtcTimer); smtcTimer=setTimeout(pollSmtc,1000);
   }
   function schedule(delay){
     clearTimeout(timer);
@@ -197,7 +212,7 @@ const musicView = (() => {
     for(const b of group.children)b.onclick=()=>{select(group,b.dataset.value);change();};
   }
   gain.oninput=rate.oninput=change;
-  source.onchange=()=>{showLocal();change();};
+  source.onchange=()=>{smtcState=null;showLocal();change();if(source.value==='smtc')pollSmtc();};
   restore.onchange=()=>send('settings');
   lyricsOffset.oninput=()=>{labels();renderLyrics();};
   audioFile.onchange=()=>{
@@ -212,6 +227,12 @@ const musicView = (() => {
     const file=lyricFile.files[0];
     if(!file)return;
     try{parseLyrics(await readLyric(file));el('lyricsHint').textContent='已加载 '+file.name+' · '+lyricLines.length+' 句';}
+    catch(e){warning='歌词读取失败：'+e.message;hint();}
+  };
+  smtcLyricFile.onchange=async()=>{
+    const file=smtcLyricFile.files[0];
+    if(!file)return;
+    try{parseLyrics(await readLyric(file));el('lyricsHint').textContent='已加载外部播放器歌词 '+file.name+' · '+lyricLines.length+' 句';}
     catch(e){warning='歌词读取失败：'+e.message;hint();}
   };
   audio.ontimeupdate=renderLyrics;
@@ -237,7 +258,7 @@ const musicView = (() => {
   return {show(on){
     visible=on;
     revision++;
-    if(on){toggle.disabled=true;refresh();schedule(0);}
-    else {clearTimeout(timer);clearTimeout(debounce);target=null;}
+    if(on){toggle.disabled=true;refresh();schedule(0);if(source.value==='smtc')pollSmtc();}
+    else {clearTimeout(timer);clearTimeout(smtcTimer);clearTimeout(debounce);target=null;}
   }};
 })();

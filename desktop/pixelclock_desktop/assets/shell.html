@@ -424,13 +424,17 @@ html,*{scrollbar-width:none;-ms-overflow-style:none}
         <section class="card" id="musicControls">
           <div class="music-row">
             <label for="musicSource">声音来源</label>
-            <select id="musicSource"><option value="default">跟随系统默认输出</option><option value="demo">节拍演示（无声）</option><option value="local">本地音频与歌词</option></select>
+            <select id="musicSource"><option value="default">跟随系统默认输出</option><option value="smtc">外部播放器（SMTC）</option><option value="demo">节拍演示（无声）</option><option value="local">本地音频与歌词</option></select>
             <button class="btn small" id="musicRefresh">刷新设备</button>
           </div>
           <div class="music-row local-files" id="localFiles" hidden>
             <label>本地文件</label>
             <input type="file" id="musicAudioFile" accept="audio/*">
             <input type="file" id="musicLyricFile" accept=".lrc,.txt,text/plain">
+          </div>
+          <div class="music-row local-files" id="smtcFiles" hidden>
+            <label>外部歌词</label>
+            <input type="file" id="smtcLyricFile" accept=".lrc,.txt,text/plain">
           </div>
           <div class="music-row"><strong>显示样式</strong>
             <div id="musicStyles" role="group" aria-label="显示样式">

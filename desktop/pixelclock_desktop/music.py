@@ -100,6 +100,8 @@ class Music:
                 if stop is not self.session:
                     return
                 source = self.config["source"]
+                if source == "smtc":
+                    source = "default"
             last_key = None
             with closing(audio.blocks(source, stop)) as stream:
                 for key, name, block in stream:

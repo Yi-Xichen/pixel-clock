@@ -8,7 +8,7 @@ import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import audio, paths
+from . import audio, paths, smtc
 from .proxy import DeviceError
 from .device_music import DeviceMusic
 from .protocol import PC_MAX_FORM
@@ -141,11 +141,13 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self._path()
-        if path in ("/api/music/status", "/api/music/devices"):
+        if path in ("/api/music/status", "/api/music/devices", "/api/music/smtc"):
             if not self._music_local():
                 return
             if path.endswith("/status"):
                 self._send_json(200, self.service.music_action("status"))
+            elif path.endswith("/smtc"):
+                self._send_json(200, smtc.read())
             else:
                 try:
                     data = {"devices": audio.devices()}
