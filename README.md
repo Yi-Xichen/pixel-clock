@@ -1,75 +1,126 @@
-# Pixel Clock · 桌面像素时钟
+# Pixel Clock · BK7258 桌面像素时钟
 
-一块 BK7258 主板和 256 颗 WS2812B 灯珠组成的 32 × 8 点阵时钟。可以用机身三键切换时钟、日期、天气、图案和动画，也可以用手机画图、用电脑控制灯板或播放音乐律动。
+Pixel Clock 是一套 BK7258 + 32×8 WS2812B 点阵时钟工程。固件提供联网时钟、日期、天气、静态图、动画、手机控制中心、像素画板、定时熄屏和开机动画。Windows 桌面版提供模拟器、局域网控制和音乐律动。
 
-[固件 CLOCK8.3.2](software/pixel_clock/README.md) · [Windows 桌面版 1.4.0](desktop/README.md) · [BKFIL 烧录工具](tools/bkfil/README.md) · [硬件原理图](docs/SCH_Schematic1_2026-12-17.pdf)
+## 快速入口
 
-![同一时间 12:34 在经典点阵与宽体方块字体下的显示效果](software/pixel_clock/clock-fonts.svg)
+- [固件说明与按键操作](software/pixel_clock/README.md)
+- [桌面软件说明](desktop/README.md)
+- [BKFIL Windows 烧录工具](tools/bkfil/README.md)
+- [硬件原理图 PDF](docs/SCH_Schematic1_2026-12-17.pdf)
+- [硬件设计说明](docs/design.md)
 
-## 先选一种用法
+## 开源资料状态
 
-| 手边有什么 | 从哪里开始 |
-| --- | --- |
-| 只有 Windows 电脑 | 启动桌面版的模拟器，试用控制中心、像素画板和动画，无需连接主板 |
-| 已烧录的时钟 | 完成配网，在同一局域网用手机浏览器或桌面版连接 |
-| 新主板或想修改固件 | 在 Ubuntu 编译，使用 Windows 上的 BKFIL 烧录，再配网 |
+| 资料 | 当前状态 |
+|---|---|
+| 固件源码 | 已包含，位于 `software/pixel_clock/` |
+| 桌面软件源码 | 已包含，位于 `desktop/` |
+| Beken SDK | Git 子模块，固定在项目记录的提交 |
+| 硬件原理图 | 已包含 PDF |
+| BKFIL 烧录工具 | 已包含 Windows 压缩包 |
+| 可编辑 PCB 工程 | 当前仓库未包含 |
+| Gerber、钻孔文件 | 当前仓库未包含 |
+| BOM、CPL、贴片坐标 | 当前仓库未包含 |
+| 外壳 3D 文件 | 当前仓库未包含 |
+| 项目许可证 | 当前仓库尚未设置根目录许可证 |
 
-### 在 Windows 上运行桌面版
+当前仓库可以用于固件编译、烧录和软件开发。要让其他人按嘉立创下单流程完整复刻硬件，还需要补充可编辑 PCB 源文件、Gerber、BOM、CPL、结构文件和项目许可证。原理图 PDF 适合查看连接关系，不能替代可生产 PCB 文件。
 
-安装 Python 3.10 或更高版本，确保命令行能找到 `py` 或 `python`。下载并解压整个仓库，或用 Git 获取当前版本。
+## 硬件概览
 
-```powershell
-git clone --depth 1 https://github.com/Yi-Xichen/pixel-clock.git
-cd pixel-clock
-.\desktop\启动像素时钟.bat
-```
+- 主控模块：Beken BK7258_L
+- 显示屏：32×8 WS2812B，共 256 颗灯
+- 数据输出：BK7258 GPIO25，经 74AHCT1G125 电平转换后连接 WS2812 DIN
+- 按键：KEY1 GPIO22、KEY2 GPIO23、KEY3 GPIO24，低电平有效
+- USB 下载与串口：CH340C，串口 115200 8N1
+- 供电：两节锂电池串联，灯板约 5 V，主控使用 3.3 V
+- 传感器和电源部分请以原理图和实物标注为准，首次上电前检查极性、共地和电池保护
 
-也可以双击 `desktop/启动像素时钟.bat`。首次启动会联网安装依赖。默认进入模拟器，在「像素画板」画一幅图并发送，即可在预览中看到效果。要体验音乐律动，先在「音乐」选择「节拍演示（无声）」。
+不要把未经核对的电池、充电器或灯板连接到新制作的 PCB。WS2812 灯板需要 5 V 和 GND，数据线接 DIN，主控和灯板必须共地。
 
-桌面版直接读取 `software/pixel_clock/ap/` 中的网页、版本号和预设。**请保留这两个目录的相对位置**，无需初始化 SDK。旧版用户可按[迁移说明](desktop/README.md#一键启动)保留原来的设置和模拟器相册。
+## 从空目录恢复代码
 
-### 给时钟配网并连接
-
-1. 灯板显示 **AP** 时，手机连接 `PixelClock-Setup`，打开 [192.168.4.1](http://192.168.4.1/)，选择 2.4 GHz Wi-Fi 并保存。换网时长按 KEY1 约 3 秒。
-2. 联网后，让电脑或手机与时钟处于同一局域网。手机浏览器打开串口日志中 `CLOCK6 CANVAS` 后的地址。配网地址仅在热点模式下使用。
-3. 在桌面版「设置」中选择「真实时钟」，自动搜索或手动填写设备 IP。连接后可以调整亮度和字体、设置定时熄屏、管理三格相册和选择开机动画。
-
-配网热点和控制页面均不加密。请只在可信网络中使用，避免将设备端口暴露到公网。
-
-### 在 Ubuntu 编译并烧录
-
-以下命令假定已安装 BK7258 工具链、Git、Python 3 和 Make。在已有仓库中直接从子模块初始化这一步开始。
+下面的命令在 Ubuntu 或其他 Debian 系 Linux 上执行。仓库不包含 Beken 编译工具链，工具链需要按 BK7258 SDK 的环境要求另行安装。
 
 ```bash
-git clone https://github.com/Yi-Xichen/pixel-clock.git
+sudo apt update
+sudo apt install -y git make gcc python3
+
+cd ~
+git clone --branch main --recurse-submodules \
+  https://github.com/Yi-Xichen/pixel-clock.git
+
 cd pixel-clock
+git submodule status
+```
+
+如果首次克隆时子模块没有下载完整，再执行：
+
+```bash
 git submodule update --init --recursive
+```
+
+检查工具链、Git 和编译工具是否可用：
+
+```bash
+git --version
+python3 --version
+make --version
+```
+
+如果你的虚拟机之前有 BK7258 工具链环境脚本，先重新加载它。不同工具链的安装目录不同，仓库不会覆盖你的环境配置。
+
+## 编译固件
+
+在仓库根目录运行：
+
+```bash
 bash tools/pixelbuild --local
 ```
 
-成功后将 `software/pixel_clock/build/bk7258/pixel_clock/package/all-app.bin` 复制到 Windows，按 [BKFIL 烧录说明](tools/bkfil/README.md)操作。编译失败时请查看 `software/pixel_clock/build.log`，不要使用旧固件。
+脚本会检查 SDK 子模块、生成本地配网页面头文件、调用 BK7258 Make 工程，并把编译日志写入 `software/pixel_clock/build.log`。
 
-日常开发可在仓库根目录执行一次 `bash tools/pixelbuild --install`。它会写入 Bash 别名并立即同步、编译。重新打开终端后，运行 `pixelbuild` 快进更新当前分支并编译，运行 `pixelbuild --local` 编译本地改动。两种方式都不会自动烧录。
+成功后的常规固件路径是：
 
-## 仓库结构
+```text
+software/pixel_clock/build/bk7258/pixel_clock/package/all-app.bin
+```
 
-| 路径 | 内容 |
-| --- | --- |
-| [desktop/](desktop/) | Windows 启动脚本、Python 模拟器、真机控制、音乐律动及测试 |
-| [software/pixel_clock/](software/pixel_clock/) | 固件工程，包含 AP 应用、CP 配置、分区、网页和 C 测试 |
-| [software/bk_avdk_smp/](https://github.com/bekencorp/bk_avdk_smp/tree/c3b560f3b972db7bf3883edaffa3b49060a865cd) | 固定版本的 Beken SDK 子模块，与固件工程同级 |
-| [tools/](tools/) | 一键编译、网页嵌入、预设生成脚本和 Windows 烧录工具 |
-| [docs/](docs/) | [电路原理图](docs/SCH_Schematic1_2026-12-17.pdf)和[早期设计方案](docs/design.md)，已实现功能以固件和桌面版说明为准 |
-
-## 开发与测试
-
-`main` 是默认分支，`dev` 用于日常开发。自动同步只支持这两个分支，其他分支可使用 `--local`。修改网页内置预设后，在仓库根目录运行 `node tools/export_presets.js` 并一并提交生成的 `presets.h`。
-
-以下测试均不需要主板。桌面测试使用已安装依赖的 Python 环境，固件主机测试需要支持 C11 的编译器。
+烧录前请确认这个文件是本次编译生成的文件。编译失败时查看：
 
 ```bash
-(cd desktop && python3 -m unittest discover -s tests -v)
+less software/pixel_clock/build.log
 ```
+
+不要烧录旧的 `all-app.bin`。
+
+### 日常更新和快捷命令
+
+首次成功编译后，可以安装快捷命令：
+
+```bash
+bash tools/pixelbuild --install
+source ~/.bashrc
+```
+
+以后在仓库根目录运行：
+
+```bash
+pixelbuild
+```
+
+`pixelbuild` 会快进同步当前的 `main` 或 `dev` 分支，再编译。只编译当前本地改动时运行：
+
+```bash
+pixelbuild --local
+```
+
+这些命令只负责同步和编译，不会自动烧录、推送或清理你的改动。
+
+## 主机测试
+
+固件 C 主机测试不需要连接主板：
 
 ```bash
 (
@@ -84,4 +135,72 @@ bash tools/pixelbuild --local
 )
 ```
 
-主机测试覆盖协议、画面渲染、定时、配网和模拟设备交互。修改硬件驱动后还需在实板上检查灯珠顺序、亮度、按键和网络连接。
+桌面软件测试不需要 BK7258：
+
+```bash
+(cd desktop && python3 -m unittest discover -s tests -v)
+```
+
+## 把固件传到 Windows
+
+如果 Windows 能通过 SSH 访问 Linux，可以在 Windows PowerShell 中执行：
+
+```powershell
+scp 用户名@Linux虚拟机IP:~/pixel-clock/software/pixel_clock/build/bk7258/pixel_clock/package/all-app.bin .
+```
+
+也可以通过虚拟机共享文件夹复制 `all-app.bin`。
+
+## 使用 BKFIL 烧录
+
+1. 在 Linux 编译并确认 `all-app.bin` 生成成功。
+2. 把 `all-app.bin` 复制到 Windows。
+3. 从 `tools/bkfil/` 解压 BKFIL 压缩包，保持程序、DLL 和资源目录的相对位置。
+4. 用支持数据传输的 USB 线连接主板下载口。
+5. 在 Windows 设备管理器中确认 COM 端口，关闭占用串口的终端程序。
+6. 打开 `BKFIL.exe`，选择 BK7258、对应 COM 端口和本次编译的 `all-app.bin`。
+7. 按工具提示开始下载并完成复位，等待工具报告成功。
+8. 重新上电，使用 115200 8N1 串口查看启动日志。
+
+除非你明确需要清除旧配置，否则不要执行全片擦除。全片擦除会清除 Wi-Fi、相册、显示设置和定时配置。
+
+## 首次启动和配网
+
+1. 上电后等待灯板显示橙色 `AP`。
+2. 手机连接免密热点 `PixelClock-Setup`。
+3. 打开 `http://192.168.4.1/`。
+4. 选择 2.4 GHz Wi-Fi，输入密码并保存。
+5. 设备联网后，串口会打印 `CLOCK6 CANVAS http://设备IP/`。
+6. 手机或桌面电脑与设备连接到同一个局域网，再打开串口打印的地址。
+
+配网热点和控制页面使用未加密 HTTP。只在可信环境中配网和控制设备，不要把设备端口暴露到公网。
+
+## Windows 桌面版
+
+Windows 电脑需要 Python 3.10 或更高版本：
+
+```powershell
+git clone --depth 1 https://github.com/Yi-Xichen/pixel-clock.git
+cd pixel-clock
+.\desktop\启动像素时钟.bat
+```
+
+桌面版默认进入模拟器。选择「真实时钟」后，填写设备 IP 即可控制已联网的时钟。音乐律动可以先选择「节拍演示（无声）」验证界面，再选择系统声音或本地音频。
+
+## 仓库结构
+
+| 路径 | 内容 |
+|---|---|
+| `desktop/` | Windows 桌面软件、模拟器、真机控制、音乐律动和测试 |
+| `software/pixel_clock/` | BK7258 固件工程、网页、配置、分区和 C 测试 |
+| `software/bk_avdk_smp/` | Beken AVDK SMP SDK 子模块 |
+| `tools/pixelbuild` | SDK 检查、网页嵌入和一键编译脚本 |
+| `tools/bkfil/` | Windows BKFIL 工具压缩包和说明 |
+| `docs/` | 原理图 PDF 和硬件设计说明 |
+
+## 版本和复刻建议
+
+- 默认分支是 `main`，开发分支是 `dev`。
+- SDK 使用 Git 子模块固定提交，克隆时请使用 `--recurse-submodules`。
+- 复刻硬件前请先核对原理图、实际 PCB 版本、灯板方向和电源电压。
+- 如果要发布可生产的硬件开源版本，请补充 KiCad 或立创 EDA 源文件、Gerber、钻孔文件、BOM、CPL、外壳文件和许可证。
