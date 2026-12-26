@@ -203,4 +203,3 @@ cd pixel-clock
 - 默认分支是 `main`，开发分支是 `dev`。
 - SDK 使用 Git 子模块固定提交，克隆时请使用 `--recurse-submodules`。
 - 复刻硬件前请先核对原理图、实际 PCB 版本、灯板方向和电源电压。
-- 如果要发布可生产的硬件开源版本，请补充 KiCad 或立创 EDA 源文件、Gerber、钻孔文件、BOM、CPL、外壳文件和许可证。
