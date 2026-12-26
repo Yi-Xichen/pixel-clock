@@ -4,7 +4,6 @@ import threading
 import time
 
 from . import audio
-from .lyrics_matrix import render as render_lyrics
 from .matrix import Panel, pc_encode_drawing, preview_string
 
 DEFAULTS = dict(source="default", style="bars", palette="classic",
@@ -12,7 +11,7 @@ DEFAULTS = dict(source="default", style="bars", palette="classic",
 
 
 def options(current, patch, fps_range=(10, 30)):
-    if not isinstance(patch, dict) or patch.keys() - (DEFAULTS.keys() | {"lyric"}):
+    if not isinstance(patch, dict) or patch.keys() - DEFAULTS.keys():
         raise ValueError("未知音乐设置")
     config = {**current, **patch}
     source = config["source"]
@@ -23,15 +22,6 @@ def options(current, patch, fps_range=(10, 30)):
             or type(config["sensitivity"]) is not int
             or not 25 <= config["sensitivity"] <= 200):
         raise ValueError("音乐设置超出范围")
-    cue = config.get("lyric")
-    if cue is not None:
-        if (not isinstance(cue, dict) or set(cue) != {"text", "elapsed", "duration", "rate"}
-                or not isinstance(cue["text"], str) or len(cue["text"]) > 1024):
-            raise ValueError("无效的点阵歌词")
-        for field in ("elapsed", "duration", "rate"):
-            value = cue[field]
-            if type(value) not in (int, float) or not 0 <= value <= 1e9:
-                raise ValueError("无效的歌词时间")
     return config
 
 
@@ -73,12 +63,8 @@ class Music:
                 self.stop("已停止，恢复原显示。")
             elif action in ("start", "settings"):
                 config = options(self.config, patch, (10, 30) if self.sim is not None else (5, 15))
-                lyric_mode = config.get("lyric") is not None
-                restart = self.session is not None and (
-                    lyric_mode != (self.config.get("lyric") is not None)
-                    or config["source"] != self.config["source"])
-                if "lyric" in patch:
-                    self.lyric_stamp = time.monotonic()
+                restart = (self.session is not None and
+                           config["source"] != self.config["source"])
                 self.config = config
                 if restart or (action == "start" and self.session is None):
                     self.stop()
@@ -90,49 +76,12 @@ class Music:
                     self.phase, self.message = "starting", "正在连接声音源…"
                     self.session = threading.Event()
                     self.last_block = time.monotonic()
-                    workers = (self._run_lyrics,) if lyric_mode else (self._run, self._watch)
-                    for target in workers:
+                    for target in (self._run, self._watch):
                         threading.Thread(target=target, args=(self.session,),
                                          name="music-" + target.__name__, daemon=True).start()
             else:
                 raise ValueError("未知音乐操作")
             return self.status()
-
-    def _run_lyrics(self, stop):
-        try:
-            while not stop.is_set():
-                with self.lock:
-                    if self.session is not stop:
-                        return
-                    cue = self.config["lyric"]
-                    stamp = self.lyric_stamp
-                    fps = self.config["fps"]
-                age = time.monotonic() - stamp
-                elapsed = cue["elapsed"] + age * cue["rate"]
-                pixels = render_lyrics(cue["text"], elapsed, cue["duration"])
-                with self.lock:
-                    if self.session is not stop:
-                        return
-                    if stamp != self.lyric_stamp:
-                        continue
-                    if age > 10:
-                        self.stop("歌词同步已断开。")
-                        return
-                    if self.sim is not None:
-                        now = self.sim.now_us()
-                        self.sim._tick(now, self.sim._local(now)[0])
-                        if self.sim.asleep:
-                            self.stop("模拟器已熄屏。")
-                            return
-                    brightness = self.sim._brightness() if self.sim else self.brightness
-                    self.rgb = preview_string(pc_encode_drawing(Panel(brightness=brightness), pixels))
-                    self.frame = b"pixels=" + bytes(48 + ink for ink in pixels)
-                    self.phase, self.name, self.message = "lyrics", "点阵歌词", ""
-                stop.wait(1 / fps)
-        except Exception as exc:
-            with self.lock:
-                if self.session is stop:
-                    self.stop("点阵歌词显示失败：" + str(exc)[:180], "error")
 
     def _watch(self, stop):
         # A disconnected endpoint may stop delivering samples inside record().
@@ -151,8 +100,6 @@ class Music:
                 if stop is not self.session:
                     return
                 source = self.config["source"]
-                if source == "smtc":
-                    source = "default"
             last_key = None
             with closing(audio.blocks(source, stop)) as stream:
                 for key, name, block in stream:

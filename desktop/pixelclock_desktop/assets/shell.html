@@ -424,17 +424,14 @@ html,*{scrollbar-width:none;-ms-overflow-style:none}
         <section class="card" id="musicControls">
           <div class="music-row">
             <label for="musicSource">声音来源</label>
-            <select id="musicSource"><option value="default">跟随系统默认输出</option><option value="smtc">外部播放器（SMTC）</option><option value="demo">节拍演示（无声）</option><option value="local">本地音频与歌词</option></select>
+            <select id="musicSource"><option value="default">跟随系统默认输出</option><option value="demo">节拍演示（无声）</option><option value="local">本地音频</option></select>
             <button class="btn small" id="musicRefresh">刷新设备</button>
           </div>
           <div class="music-row local-files" id="localFiles" hidden>
-            <label>本地文件</label>
+            <label for="musicAudioFile">本地文件</label>
             <input type="file" id="musicAudioFile" accept="audio/*">
-            <input type="file" id="musicLyricFile" accept=".lrc,.txt,text/plain">
-          </div>
-          <div class="music-row local-files" id="smtcFiles" hidden>
-            <label>外部歌词</label>
-            <input type="file" id="smtcLyricFile" accept=".lrc,.txt,text/plain">
+            <audio id="musicAudio" preload="metadata" controls></audio>
+            <button class="btn small" id="musicStopAudio">停止音频</button>
           </div>
           <div class="music-row"><strong>显示样式</strong>
             <div id="musicStyles" role="group" aria-label="显示样式">
@@ -461,20 +458,6 @@ html,*{scrollbar-width:none;-ms-overflow-style:none}
             <div class="music-range"><label for="musicGain">灵敏度 <output id="gainOut">100%</output></label><input type="range" id="musicGain" min="25" max="200" step="5" value="100"></div>
             <div class="music-range"><label for="musicRate">目标帧率 <output id="rateOut">25 FPS</output></label><input type="range" id="musicRate" min="10" max="30" value="25"></div>
           </div>
-          <section class="lyrics-card" id="lyricsCard" hidden>
-            <audio id="musicAudio" preload="metadata" controls></audio>
-            <div class="lyrics-controls">
-              <label><input type="checkbox" id="lyricsMatrix"> 点阵显示歌词（L1）</label>
-              <button class="btn small" id="lyricsPlay">▶ 播放本地音频</button>
-              <button class="btn small" id="lyricsStop">■ 停止音频</button>
-              <label for="lyricsOffset">歌词偏移 <output id="lyricsOffsetOut">0 ms</output></label>
-              <input type="range" id="lyricsOffset" min="-500" max="500" step="10" value="0">
-            </div>
-            <div class="lyrics-prev" id="lyricsPrev"></div>
-            <div class="lyrics-current" id="lyricsCurrent">请选择 LRC 歌词文件</div>
-            <div class="lyrics-next" id="lyricsNext"></div>
-            <p class="lyrics-hint" id="lyricsHint">本地音频在软件窗口播放，系统回环采集用于律动。歌词文件支持 UTF-8、UTF-16 和 GBK。</p>
-          </section>
         </section>
         <p id="musicTip" role="status"></p>
       </div></div>

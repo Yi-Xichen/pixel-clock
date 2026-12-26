@@ -252,7 +252,8 @@ class MusicAPITests(unittest.TestCase):
 
     def test_validation_and_local_only(self):
         for bad in ({'fps': 31}, {'sensitivity': True}, {'source': ''},
-                    {'style': 'unknown'}, {'palette': 1}, {'other': 1}, []):
+                    {'style': 'unknown'}, {'palette': 1}, {'other': 1},
+                    []):
             self.assertEqual(self.api('start', bad)[0], 400)
         self.assertEqual(self.api('start', {}, Origin='http://another.invalid')[0], 403)
         self.assertEqual(self.api('devices', Host='example.invalid')[0], 403)
