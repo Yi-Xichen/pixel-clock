@@ -21,6 +21,9 @@ const musicView = (() => {
     el('musicLabel').textContent = selected(styles).textContent;
   }
 
+  function sourceForCapture() {
+    return source.value==='local' ? 'default' : source.value;
+  }
   function config() {
     return {...(target?{previous:restore.value==='previous'}:{}), source:sourceForCapture(),
             style:selected(styles).dataset.value, palette:selected(colors).dataset.value,
